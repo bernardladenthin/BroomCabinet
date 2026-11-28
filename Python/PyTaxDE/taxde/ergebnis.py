@@ -50,7 +50,19 @@ def als_dict(e, quelle: str = "") -> dict:
         "simulation": sim,
         "offen": list(e.offen),
         "hinweise": list(e.hinweise),
+        # beside the return (both empty, and so no difference, for a return that uses neither)
+        "nicht_angesetzt": list(e.nicht_angesetzt),
+        "ausgaben": _ausgaben(e),
     }
+
+
+def _ausgaben(e) -> dict:
+    """The spending outside the return (`ausgaben:`) as {category: sum}, open items left out."""
+    out = {}
+    for b in e.ausgaben:
+        if not b.offen:
+            out[b.kategorie] = out.get(b.kategorie, D("0")) + b.exakt
+    return dict(sorted(out.items()))
 
 
 def _zahl(o):

@@ -84,12 +84,14 @@ ul.knapp { margin: 4px 0; padding-left: 18px; }
     <button role="tab" data-tab="grenzen" aria-selected="false">Grenzen</button>
     <button role="tab" data-tab="erklaerungen" aria-selected="false">Erklärungen</button>
     <button role="tab" data-tab="posten" aria-selected="false">Posten</button>
+    <button role="tab" data-tab="kategorien" aria-selected="false">Kategorien</button>
     <button role="tab" data-tab="belege" aria-selected="false">Belege</button>
   </nav>
   <div class="panel" id="p-ueberblick" hidden></div>
   <div class="panel" id="p-grenzen" hidden></div>
   <div class="panel" id="p-erklaerungen" hidden></div>
   <div class="panel" id="p-posten" hidden></div>
+  <div class="panel" id="p-kategorien" hidden></div>
   <div class="panel" id="p-belege" hidden></div>
 </div>
 <script>
@@ -159,7 +161,8 @@ function beleg(b, max = 6) {
   return `<div><code>${esc(b.angabe)}</code>${st}${n > 1 || (n === 1 && b.dateien[0].split("/").pop() !== b.angabe.split("/").pop()) ? `<ul class="dateien">${liste}</ul>` : n === 1 ? ` ${link(b.dateien[0])}` : ""}</div>`;
 }
 function status(s) {
-  return s === "offen" ? `<span class="badge warn">offen</span>` : s === "nicht anerkannt" ? `<span class="badge cap">nicht anerkannt</span>` : "";
+  return s === "offen" ? `<span class="badge warn">offen</span>` : s === "nicht anerkannt" ? `<span class="badge cap">nicht anerkannt</span>`
+    : s === "nicht angesetzt" ? `<span class="badge">nicht angesetzt</span>` : s === "ausgabe" ? `<span class="badge">außerhalb der Steuer</span>` : "";
 }
 function falt(titel, inhalt, auf = false) {
   return `<details${auf ? " open" : ""}><summary>${titel}</summary><div class="inhalt">${inhalt}</div></details>`;
@@ -355,18 +358,69 @@ function render() {
 
   /* every item of every return, searchable */
   const posten = [];
-  for (const [q, b] of liste) if (b.anzeige) for (const ab of b.anzeige.abschnitte) for (const p of ab.posten)
-    posten.push({ jahr: b.anzeige.jahr, q, ab: ab.titel, p });
+  for (const [q, b] of liste) if (b.anzeige) {
+    for (const ab of b.anzeige.abschnitte) for (const p of ab.posten) posten.push({ jahr: b.anzeige.jahr, q, ab: ab.titel, p });
+    for (const p of b.anzeige.ausgaben || [])        /* outside the return: shown and searchable, never summed with it */
+      posten.push({ jahr: b.anzeige.jahr, q, ab: `Ausgaben: ${p.kategorie}`, p: { ...p, eintrag: p.exakt, status: p.status || "ausgabe" } });
+  }
   $("p-posten").innerHTML = `<section><h2>Alle Posten (${posten.length})</h2><input type="search" id="suche" placeholder="suchen: Bezeichnung, Abschnitt, Jahr …"></section><div id="postenliste"></div>`;
   const zeichnen = filter => {
     const f = filter.toLowerCase();
     const treffer = posten.filter(x => !f || `${x.jahr} ${x.ab} ${x.p.bezeichnung} ${x.p.status} ${x.p.kategorie}`.toLowerCase().includes(f));
     $("postenliste").innerHTML = tabelle([["Jahr"], ["Abschnitt"], ["Posten"], ["Eintrag", "num"], ["Belege"]], treffer.map(x =>
       `<tr><td>${x.jahr}</td><td class="sub">${esc(x.ab)}</td><td>${esc(x.p.bezeichnung)} ${status(x.p.status)}</td><td class="num">${euro(x.p.eintrag)}</td><td>${x.p.belege.map(y => beleg(y, 2)).join("")}</td></tr>`)) +
-      `<p class="sub">${treffer.length} Treffer, Summe der Einträge ${euro(treffer.filter(x => !x.p.status).reduce((s, x) => s + x.p.eintrag, 0))} (ohne offene und nicht anerkannte)</p>`;
+      `<p class="sub">${treffer.length} Treffer, Summe der Einträge ${euro(treffer.filter(x => !x.p.status).reduce((s, x) => s + x.p.eintrag, 0))} (nur was in der Erklärung zählt: ohne offene, nicht anerkannte, nicht angesetzte und Ausgaben außerhalb der Steuer)</p>`;
   };
   $("suche").addEventListener("input", e => zeichnen(e.target.value));
   zeichnen("");
+
+  /* categories: every item of every year by its own `kategorie` -- independent of the section it is filed in
+     (Arbeitsmittel can be "speicher" or "datentraeger"); without one, its section stands in. Three groups: what
+     counts in the return, what is kept but not claimed (ansetzen: false), and the spending outside the return. */
+  const INTERN = new Set(["homeoffice", "studie_fahrt", "studie_parken", "studie_klein"]);
+  const GRUPPEN = [["steuer", "In der Erklärung (zählt mit)"], ["nicht angesetzt", "Nicht angesetzt (ansetzen: false)"], ["ausgaben", "Außerhalb der Steuer (ausgaben:)"]];
+  const eintraege = [];
+  for (const [q, b] of liste) if (b.anzeige) {
+    const jahr = `${b.anzeige.jahr}`;
+    for (const ab of b.anzeige.abschnitte) for (const p of ab.posten) {
+      if (p.status === "nicht anerkannt") continue;
+      const eigen = p.kategorie && !INTERN.has(p.kategorie);
+      eintraege.push({ jahr, q, ab: ab.titel, p, gruppe: p.status === "nicht angesetzt" ? "nicht angesetzt" : "steuer",
+        kat: eigen ? p.kategorie : ab.titel, eigen });
+    }
+    for (const p of b.anzeige.ausgaben || []) eintraege.push({ jahr, q, ab: "Ausgaben außerhalb der Steuer", p, gruppe: "ausgaben", kat: p.kategorie, eigen: true });
+  }
+  const betrag = x => x.p.status === "offen" ? 0 : x.p.exakt;
+  const jahre = [...new Set(eintraege.map(x => x.jahr))].sort();
+  h = `<section><h2>Kategorien</h2><p class="lede">Jeder Posten nach seiner eigenen <code>kategorie</code> -- unabhängig vom Abschnitt, in dem er steht
+    (ein Arbeitsmittel kann „speicher“ oder „datentraeger“ sein); ohne eigene Kategorie steht der Abschnitt dafür (<i>kursiv</i>).
+    Exakte Beträge, bei Anteilen der Anteil; offene Posten stehen in der Liste, zählen aber nicht. Nur die erste Gruppe fließt in die Steuer.
+    Jede Zeile lässt sich aufklappen: die Posten mit ihren Belegen.</p></section>`;
+  if (!eintraege.length) h += `<p class="sub">Keine Posten.</p>`;
+  for (const [g, titel] of GRUPPEN) {
+    const zeilen = eintraege.filter(x => x.gruppe === g);
+    if (!zeilen.length) continue;
+    const kats = [...new Set(zeilen.map(x => x.kat))].sort((a, b) => a.localeCompare(b, "de"));
+    const wert = (kat, j) => zeilen.filter(x => x.kat === kat && (!j || x.jahr === j)).reduce((s, x) => s + betrag(x), 0);
+    h += `<div class="card"><h3>${esc(titel)}</h3>`;
+    if (jahre.length > 1 || g !== "steuer")
+      h += balken({ kategorien: jahre, reihen: kats.map((kat, i) => ({ name: kat, werte: jahre.map(j => wert(kat, j)), farben: jahre.map(() => farbe(i)) })) }) +
+        legende(kats.map((kat, i) => [kat, farbe(i)]));
+    h += `<p class="sub">${jahre.map(j => `${j}: ${euro(kats.reduce((s, kat) => s + wert(kat, j), 0))}`).join(" · ")}</p>`;
+    for (const kat of kats) {
+      const posten = zeilen.filter(x => x.kat === kat).sort((a, b) => b.jahr.localeCompare(a.jahr));
+      const eigen = posten.some(x => x.eigen);
+      const kopf = `<span class="zeile"><span>${eigen ? esc(kat) : `<i>${esc(kat)}</i>`}</span>` +
+        `<span class="sub">${jahre.filter(j => wert(kat, j)).map(j => `${j}: ${euro(wert(kat, j))}`).join(" · ")}</span>` +
+        `<span class="badge">${posten.length} Posten · ${euro(wert(kat))}</span></span>`;
+      h += falt(kopf, tabelle([["Jahr"], ["Abschnitt"], ["Posten"], ["Betrag", "num"], ["Belege"]], posten.map(x =>
+        `<tr><td>${x.jahr}</td><td class="sub">${esc(x.ab)}</td><td>${esc(x.p.bezeichnung)} ${status(x.gruppe === "ausgaben" && !x.p.status ? "ausgabe" : x.p.status)}` +
+        `${x.p.notiz ? `<div class="sub">${esc(x.p.notiz)}</div>` : ""}</td><td class="num">${x.p.status === "offen" ? "–" : euro(x.p.exakt)}</td>` +
+        `<td>${(x.p.belege || []).map(y => beleg(y, 3)).join("") || `<span class="sub">–</span>`}</td></tr>`)));
+    }
+    h += `</div>`;
+  }
+  $("p-kategorien").innerHTML = h;
 
   /* receipts of every return */
   h = `<section><h2>Belege</h2></section>`;

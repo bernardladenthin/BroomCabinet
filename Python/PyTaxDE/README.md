@@ -141,7 +141,27 @@ whole euros, rounded down. An item marked `offen: true` does not count; it is li
 recognise stays in the file as filed, marked `nicht_anerkannt: "reason"`: it does not count either, is
 reported with its reason, and the simulation meets the notice. Work equipment above the limit
 for immediate deduction (952 € gross) is open until its depreciation for the year is entered with
-`afa: true`. Office days, home-office days, holidays and sick days are checked against the working
+`afa: true`.
+
+**Kept, but not claimed; and spending beside the return.** Instead of commenting an item out, mark it
+`ansetzen: false` with a `grund:` -- returned and refunded, paid by someone else, private after all. It stays
+machine-checked (its amount is computed, its receipts must exist), does not count, and is listed under "Nicht
+angesetzt". Spending that has nothing to do with the return goes into a section of its own, each item with a
+free `kategorie`:
+
+```yaml
+werbungskosten:
+  arbeitsmittel:
+    - {bezeichnung: "Headset", betrag: 79.90, ansetzen: false, grund: "privat genutzt", kategorie: technik}
+ausgaben:                      # outside the return: never reaches the tax, evaluated by category
+  - {bezeichnung: "Konzertkarten", betrag: 89.00, kategorie: freizeit}
+  - {bezeichnung: "Streaming-Abo", monatlich: 12.49, monate: 12, kategorie: unterhaltung}
+```
+
+Amounts are written as in any section and kept exact to the cent; `offen: true` works there too. The output
+sums `ausgaben:` per category, `--details` adds all money of the year by category -- what counts (by the item's
+`kategorie`, else its section), what is not claimed, what lies outside -- and the viewer charts it per year
+(tab "Kategorien"). In the self-test file the spending is a sum per category, so a changed amount shows. Office days, home-office days, holidays and sick days are checked against the working
 days of the period.
 
 **Children, benefits, church tax.** For a family the return says, besides:
@@ -254,7 +274,8 @@ Two ways to open it, and the page is never copied:
   the links (a page from disk may not open other files).
 
 An item that belongs to another cluster than its section's -- a home-office allowance filed among the
-further expenses, as it had to be until 2022 -- says so with `kategorie: homeoffice`.
+further expenses, as it had to be until 2022 -- says so with `kategorie: homeoffice`. Any other `kategorie`
+is a free label for the tab "Kategorien": every year's money by category, in the return or beside it.
 
 ## Your own returns stay with you
 

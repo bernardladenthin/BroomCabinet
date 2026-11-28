@@ -129,6 +129,20 @@ class LaufendesJahr2026(unittest.TestCase):
         self.assertEqual(self.e.werte["arbeitsmittel"], 36)          # the mouse only
         self.assertEqual(self.e.werte["spenden"], 180)
 
+    def test_kept_but_not_claimed_and_spending_beside_the_return(self):
+        e = self.e
+        self.assertEqual(e.werte["arbeitsmittel"], 36)                       # the mouse; the headset is not claimed
+        self.assertEqual(e.nicht_angesetzt, ["Anlage N: Arbeitsmittel: Headset (79,90 €) – privat genutzt"])
+        # 89.00 + 12 × 12.49 = 149.88 + 45.50; the Staubsauger is open and has no amount yet
+        self.assertEqual({b.kategorie: b.exakt for b in e.ausgaben if not b.offen},
+                         {"freizeit": D("89.00"), "unterhaltung": D("149.88"), "geschenke": D("45.50")})
+        self.assertIn("Ausgaben (haushalt): Staubsauger – Preis fehlt", e.offen)
+        from taxde.rechner import nach_kategorie
+        k = {(g, kat): s for g, kat, s, _ in nach_kategorie(e)}
+        self.assertEqual(k[("nicht angesetzt", "technik")], D("79.90"))
+        self.assertEqual(k[("ausgaben", "unterhaltung")], D("149.88"))
+        self.assertEqual(k[("steuer", "Anlage N: Arbeitsmittel")], D("35.74"))
+
     def test_2026_commuting_allowance(self):
         self.assertEqual(self.e.werte["entfernungspauschale"], D("1034"))          # 68 × 40 × 0.38 = 1,033.60, up
 

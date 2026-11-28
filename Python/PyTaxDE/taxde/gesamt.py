@@ -30,7 +30,7 @@ from pathlib import Path
 
 from .ergebnis import als_dict, als_json, lesen, unterschiede
 from .posten import STUDIE_KATEGORIEN, dec, euro_ab
-from .rechner import Rechner, belege, belege_basis, laden
+from .rechner import Rechner, belege, belege_basis, laden, nach_kategorie
 
 DATEI = "Steuererklärungen.json"
 KONFIG = "PyTaxDEConfig"            # optional subfolder for the JSON (and the private scripts, lists)
@@ -101,7 +101,8 @@ def geprueft(e) -> dict:
 
 
 def _status(b) -> str:
-    return "offen" if b.offen else "nicht anerkannt" if b.nicht_anerkannt else ""
+    return ("offen" if b.offen else "nicht anerkannt" if b.nicht_anerkannt
+            else "nicht angesetzt" if b.nicht_angesetzt else "")
 
 
 # ------------------------------------------------------------------ receipts with their files
@@ -143,7 +144,7 @@ def cluster(e, daten, r) -> list:
     ho_extra = {}                                   # home-office items filed among the further expenses
     for ab in e.abschnitte:
         for b in ab.posten:
-            if b.kategorie == "homeoffice" and not b.offen and not b.nicht_anerkannt:
+            if b.kategorie == "homeoffice" and b.zaehlt:
                 ho_extra[_person(ab.titel)] = ho_extra.get(_person(ab.titel), D("0")) + b.eintrag
     personen = [("A", "", daten)] + ([("B", "_b", daten.get("person_b") or {})] if zusammen else [])
     for person, sfx, d in personen:
@@ -166,7 +167,7 @@ def cluster(e, daten, r) -> list:
         for ab in e.abschnitte:
             if ab.titel.startswith("Anlage SO: Werbungskosten"):
                 for b in ab.posten:
-                    if not b.offen and not b.nicht_anerkannt:
+                    if b.zaehlt:
                         teile[STUDIE_KATEGORIEN.get(b.kategorie, "weitere")] += b.eintrag
         einnahmen = sum((euro_ab(dec(q["einnahmen"])) for q in daten["sonstige_einkuenfte"]), D("0"))
         punkt("sonstige", "", w.get("sonstige_einkuenfte", D("0")), r.so_freigrenze_leistungen,
@@ -246,6 +247,10 @@ def anzeige(e, daten, yaml: Path, ordner: Path, r) -> dict:
         "abschnitte": abschnitte,
         "belege": [dict(stelle=stelle, **belegstatus(x, basis, ordner)) for stelle, x in belege(daten)],
         "cluster": cluster(e, daten, r),
+        "ausgaben": [{"bezeichnung": b.bezeichnung, "kategorie": b.kategorie, "rechnung": b.rechnung, "exakt": b.exakt,
+                      "status": "offen" if b.offen else "", "notiz": b.notiz,
+                      "belege": [belegstatus(x, basis, ordner) for x in b.belege]} for b in e.ausgaben],
+        "kategorien": [{"gruppe": g, "kategorie": k, "summe": s, "anzahl": n} for g, k, s, n in nach_kategorie(e)],
     }
 
 
@@ -262,7 +267,7 @@ def block(yaml, ordner) -> dict:
 
 
 def uebergreifend(bloecke: dict) -> dict:
-    reihe, punkte = [], {cid: [] for cid in CLUSTER}
+    reihe, punkte, kategorien = [], {cid: [] for cid in CLUSTER}, []
     for quelle, b in bloecke.items():
         if "geprueft" not in b:
             continue
@@ -278,6 +283,8 @@ def uebergreifend(bloecke: dict) -> dict:
         reihe.append(zeile)
         for p in a["cluster"]:
             punkte[p["cluster"]].append({"quelle": quelle, "jahr": g["jahr"], **{k: v for k, v in p.items() if k != "cluster"}})
+        for k in a.get("kategorien") or []:
+            kategorien.append({"quelle": quelle, "jahr": g["jahr"], **k})
     reihe.sort(key=lambda z: (z["jahr"], z["quelle"]))
     mit = [z for z in reihe if "erstattung" in z]
     return {
@@ -287,6 +294,7 @@ def uebergreifend(bloecke: dict) -> dict:
         "cluster": [{"id": cid, "titel": t, "art": art, "erklaerung": erkl,
                      "punkte": sorted(punkte[cid], key=lambda p: (p["jahr"], p["quelle"], p["person"]))}
                     for cid, (t, art, erkl) in CLUSTER.items() if punkte[cid]],
+        "kategorien": sorted(kategorien, key=lambda k: (k["jahr"], k["quelle"], k["gruppe"], k["kategorie"])),
     }
 
 
