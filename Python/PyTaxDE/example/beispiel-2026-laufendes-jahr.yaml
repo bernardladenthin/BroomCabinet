@@ -9,6 +9,8 @@
 # (projected from a payslip), several items are still open (`offen: true`: reported, not counted),
 # a desk above the limit for immediate deduction, and the 2026 commuting allowance of 0.38 € from
 # the first kilometre. The 2026 pension cap is not in steuerjahre.yaml yet, which the simulation says.
+# Beside the return: an item kept but deliberately not claimed (`ansetzen: false`), and spending
+# outside the return by category (`ausgaben:`), evaluated by year without reaching the tax.
 
 jahr: 2026
 
@@ -40,6 +42,7 @@ werbungskosten:
     - {bezeichnung: "Schreibtisch", betrag: 1288.65}   # above 952 € gross: open until its depreciation (AfA) is entered
     - {bezeichnung: "Maus", betrag: 35.74}
     - {bezeichnung: "Monitor", offen: true, notiz: "Rechnung fehlt"}
+    - {bezeichnung: "Headset", betrag: 79.90, ansetzen: false, grund: "privat genutzt", kategorie: technik}
   weitere:
     - {bezeichnung: "Internet Festnetz", art: telekom, monatlich: 39.99, monate: 12}
 
@@ -58,6 +61,12 @@ vorsorge:
     kv_an: 5089.03
     pv_an: 1428.50
     av_an: 773.77
+
+ausgaben:                     # outside the return: by category, for the evaluation only
+  - {bezeichnung: "Konzertkarten", betrag: 89.00, kategorie: freizeit}
+  - {bezeichnung: "Streaming-Abo", monatlich: 12.49, monate: 12, kategorie: unterhaltung}
+  - {bezeichnung: "Geburtstagsgeschenk", betrag: 45.50, kategorie: geschenke}
+  - {bezeichnung: "Staubsauger", offen: true, notiz: "Preis fehlt", kategorie: haushalt}
 
 hinweise:
   - "Bruttolohn, Lohnsteuer und Sozialversicherung sind aus der Abrechnung Oktober hochgerechnet"

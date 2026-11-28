@@ -253,6 +253,8 @@
         "hinweise": [
           "Anlage SO: Einkünfte 76,00 € unter der Freigrenze von 256,00 € – steuerfrei"
         ],
+        "nicht_angesetzt": [],
+        "ausgaben": {},
         "posten": {
           "Anlage N: Weitere Werbungskosten": {
             "summe": 16,
@@ -597,6 +599,39 @@
             "wert": 7174,
             "grenze": 6104
           }
+        ],
+        "ausgaben": [],
+        "kategorien": [
+          {
+            "gruppe": "steuer",
+            "kategorie": "Anlage N: Weitere Werbungskosten",
+            "summe": 16,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Außergewöhnliche Belastungen: Krankheitskosten",
+            "summe": 7173.81,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Sonderausgaben: Spenden und Mitgliedsbeiträge",
+            "summe": 231,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Vorsorgeaufwand: Unfall-, Haftpflicht- und Risikoversicherungen",
+            "summe": 64.9,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "§ 35a: Haushaltsnahe Dienstleistungen",
+            "summe": 1854.19,
+            "anzahl": 1
+          }
         ]
       }
     },
@@ -894,6 +929,8 @@
         },
         "offen": [],
         "hinweise": [],
+        "nicht_angesetzt": [],
+        "ausgaben": {},
         "posten": {
           "Anlage N: Arbeitsmittel": {
             "summe": 352,
@@ -1465,6 +1502,69 @@
             "wert": 222,
             "grenze": 3259
           }
+        ],
+        "ausgaben": [],
+        "kategorien": [
+          {
+            "gruppe": "steuer",
+            "kategorie": "Anlage N: Arbeitsmittel",
+            "summe": 351.82,
+            "anzahl": 2
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Anlage N: Fortbildung",
+            "summe": 266.95,
+            "anzahl": 2
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Anlage N: Weitere Werbungskosten",
+            "summe": 293.68,
+            "anzahl": 5
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Anlage SO: Werbungskosten Studienteilnahme Musterklinik",
+            "summe": 267.84,
+            "anzahl": 2
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Außergewöhnliche Belastungen: Krankheitskosten",
+            "summe": 221.38,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Sonderausgaben: Spenden und Mitgliedsbeiträge",
+            "summe": 425.57,
+            "anzahl": 2
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Vorsorgeaufwand: Berufsunfähigkeitsversicherung",
+            "summe": 518.52,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Vorsorgeaufwand: Unfall-, Haftpflicht- und Risikoversicherungen",
+            "summe": 50.28,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "§ 35a: Handwerkerleistungen (Lohnanteil)",
+            "summe": 545.61,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "§ 35a: Haushaltsnahe Dienstleistungen",
+            "summe": 270.24,
+            "anzahl": 1
+          }
         ]
       }
     },
@@ -1653,11 +1753,20 @@
           "Anlage N: Arbeitsmittel: Schreibtisch – 1.288,65 € über 952,00 € brutto, nur die AfA des Jahres ist absetzbar: Betrag eintragen und `afa: true` setzen (Computer-Hardware und Software: Nutzungsdauer 1 Jahr, BMF 22.02.2022)",
           "Anlage N: Arbeitsmittel: Monitor – Rechnung fehlt",
           "Sonderausgaben: Spenden und Mitgliedsbeiträge: Spende Hochwasserhilfe – Zuwendungsbestätigung fehlt",
-          "§ 35a: Handwerkerleistungen (Lohnanteil): Badsanierung, Lohnanteil – Rechnung kommt im Dezember"
+          "§ 35a: Handwerkerleistungen (Lohnanteil): Badsanierung, Lohnanteil – Rechnung kommt im Dezember",
+          "Ausgaben (haushalt): Staubsauger – Preis fehlt"
         ],
         "hinweise": [
           "Bruttolohn, Lohnsteuer und Sozialversicherung sind aus der Abrechnung Oktober hochgerechnet"
         ],
+        "nicht_angesetzt": [
+          "Anlage N: Arbeitsmittel: Headset (79,90 €) – privat genutzt"
+        ],
+        "ausgaben": {
+          "freizeit": 89,
+          "geschenke": 45.5,
+          "unterhaltung": 149.88
+        },
         "posten": {
           "Anlage N: Arbeitsmittel": {
             "summe": 36,
@@ -1676,6 +1785,11 @@
                 "exakt": 0,
                 "eintrag": 0,
                 "status": "offen"
+              },
+              "Headset": {
+                "exakt": 79.9,
+                "eintrag": 80,
+                "status": "nicht angesetzt"
               }
             }
           },
@@ -1810,6 +1924,16 @@
                 "status": "offen",
                 "notiz": "Rechnung fehlt",
                 "kategorie": "",
+                "belege": []
+              },
+              {
+                "bezeichnung": "Headset",
+                "rechnung": "Betrag",
+                "exakt": 79.9,
+                "eintrag": 80,
+                "status": "nicht angesetzt",
+                "notiz": "nicht angesetzt: privat genutzt",
+                "kategorie": "technik",
                 "belege": []
               }
             ]
@@ -1986,6 +2110,88 @@
             "person": "",
             "wert": 0,
             "grenze": 6000
+          }
+        ],
+        "ausgaben": [
+          {
+            "bezeichnung": "Konzertkarten",
+            "kategorie": "freizeit",
+            "rechnung": "Betrag",
+            "exakt": 89,
+            "status": "",
+            "notiz": "",
+            "belege": []
+          },
+          {
+            "bezeichnung": "Streaming-Abo",
+            "kategorie": "unterhaltung",
+            "rechnung": "12 × 12,49 €",
+            "exakt": 149.88,
+            "status": "",
+            "notiz": "",
+            "belege": []
+          },
+          {
+            "bezeichnung": "Geburtstagsgeschenk",
+            "kategorie": "geschenke",
+            "rechnung": "Betrag",
+            "exakt": 45.5,
+            "status": "",
+            "notiz": "",
+            "belege": []
+          },
+          {
+            "bezeichnung": "Staubsauger",
+            "kategorie": "haushalt",
+            "rechnung": "offen",
+            "exakt": 0,
+            "status": "offen",
+            "notiz": "Preis fehlt",
+            "belege": []
+          }
+        ],
+        "kategorien": [
+          {
+            "gruppe": "steuer",
+            "kategorie": "Anlage N: Arbeitsmittel",
+            "summe": 35.74,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Anlage N: Weitere Werbungskosten",
+            "summe": 95.98,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "steuer",
+            "kategorie": "Sonderausgaben: Spenden und Mitgliedsbeiträge",
+            "summe": 180,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "nicht angesetzt",
+            "kategorie": "technik",
+            "summe": 79.9,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "ausgaben",
+            "kategorie": "freizeit",
+            "summe": 89,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "ausgaben",
+            "kategorie": "geschenke",
+            "summe": 45.5,
+            "anzahl": 1
+          },
+          {
+            "gruppe": "ausgaben",
+            "kategorie": "unterhaltung",
+            "summe": 149.88,
+            "anzahl": 1
           }
         ]
       }
@@ -2390,6 +2596,184 @@
             "grenze": 20350
           }
         ]
+      }
+    ],
+    "kategorien": [
+      {
+        "quelle": "beispiel-2025-hohes-einkommen.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Anlage N: Weitere Werbungskosten",
+        "summe": 16,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-hohes-einkommen.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Außergewöhnliche Belastungen: Krankheitskosten",
+        "summe": 7173.81,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-hohes-einkommen.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Sonderausgaben: Spenden und Mitgliedsbeiträge",
+        "summe": 231,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-hohes-einkommen.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Vorsorgeaufwand: Unfall-, Haftpflicht- und Risikoversicherungen",
+        "summe": 64.9,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-hohes-einkommen.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "§ 35a: Haushaltsnahe Dienstleistungen",
+        "summe": 1854.19,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Anlage N: Arbeitsmittel",
+        "summe": 351.82,
+        "anzahl": 2
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Anlage N: Fortbildung",
+        "summe": 266.95,
+        "anzahl": 2
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Anlage N: Weitere Werbungskosten",
+        "summe": 293.68,
+        "anzahl": 5
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Anlage SO: Werbungskosten Studienteilnahme Musterklinik",
+        "summe": 267.84,
+        "anzahl": 2
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Außergewöhnliche Belastungen: Krankheitskosten",
+        "summe": 221.38,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Sonderausgaben: Spenden und Mitgliedsbeiträge",
+        "summe": 425.57,
+        "anzahl": 2
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Vorsorgeaufwand: Berufsunfähigkeitsversicherung",
+        "summe": 518.52,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "Vorsorgeaufwand: Unfall-, Haftpflicht- und Risikoversicherungen",
+        "summe": 50.28,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "§ 35a: Handwerkerleistungen (Lohnanteil)",
+        "summe": 545.61,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2025-jobwechsel.yaml",
+        "jahr": 2025,
+        "gruppe": "steuer",
+        "kategorie": "§ 35a: Haushaltsnahe Dienstleistungen",
+        "summe": 270.24,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "gruppe": "ausgaben",
+        "kategorie": "freizeit",
+        "summe": 89,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "gruppe": "ausgaben",
+        "kategorie": "geschenke",
+        "summe": 45.5,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "gruppe": "ausgaben",
+        "kategorie": "unterhaltung",
+        "summe": 149.88,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "gruppe": "nicht angesetzt",
+        "kategorie": "technik",
+        "summe": 79.9,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "gruppe": "steuer",
+        "kategorie": "Anlage N: Arbeitsmittel",
+        "summe": 35.74,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "gruppe": "steuer",
+        "kategorie": "Anlage N: Weitere Werbungskosten",
+        "summe": 95.98,
+        "anzahl": 1
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "gruppe": "steuer",
+        "kategorie": "Sonderausgaben: Spenden und Mitgliedsbeiträge",
+        "summe": 180,
+        "anzahl": 1
       }
     ]
   }

@@ -17,7 +17,10 @@ An item is a dict with `bezeichnung` and exactly one way to state its amount:
 
 Optional: `anteil: 0.5` (work share), `offen: true` (not settled yet: does not count, is reported),
 `nicht_anerkannt: "reason"` (filed, but the tax office did not recognise it: does not count, is reported),
-`kategorie: homeoffice` (the cluster of the overview it belongs to, where its section is not enough),
+`ansetzen: false` with `grund: "reason"` (kept in the file, checked like any other item, but deliberately
+not claimed -- paid by someone else, returned, private after all: does not count, is listed apart),
+`kategorie: homeoffice` (the cluster of the overview it belongs to, where its section is not enough; any
+other text is a free category for the evaluation of spending, see `ausgaben:` in taxde/rechner.py),
 `notiz`, `belege` (paths). Other keys (an order number, say) are allowed and ignored.
 Expenses are rounded UP to whole euros per item, as a return filed by hand would be.
 """
@@ -53,6 +56,12 @@ class Betrag:
     nicht_anerkannt: bool = False
     kategorie: str = ""                               # optional cluster of the overview (`kategorie:` of the item)
     belege: list = field(default_factory=list)        # the item's `belege:` as given
+    nicht_angesetzt: bool = False                     # `ansetzen: false`: in the file, deliberately not claimed
+
+    @property
+    def zaehlt(self) -> bool:
+        """Whether the item counts in the return: not open, not rejected, not left out on purpose."""
+        return not (self.offen or self.nicht_anerkannt or self.nicht_angesetzt)
 
 
 def _monatswerte(p):

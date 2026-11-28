@@ -39,6 +39,7 @@ import argparse
 import os
 import subprocess
 import sys
+from decimal import Decimal as D
 from pathlib import Path
 
 from taxde.ergebnis import als_json, lesen, text, unterschiede
@@ -94,6 +95,34 @@ def selbsttest_zeigen(name: str, frisch: dict, unterschied, details=True) -> int
     for z in unten if details else []:
         print(f"    {z}")
     return status
+
+
+def ausgaben_zeigen(e, details=False):
+    """`ausgaben:` -- outside the return: the sum per category, with --details every item."""
+    summen = {}
+    for b in e.ausgaben:
+        summen.setdefault(b.kategorie, []).append(b)
+    gesamt = sum((b.exakt for b in e.ausgaben if not b.offen), D("0"))
+    print(f"\n## Ausgaben außerhalb der Steuer: {fmt(gesamt)} € (zählt nicht mit, nur zur Auswertung)")
+    for kat in sorted(summen):
+        liste = summen[kat]
+        s = sum((b.exakt for b in liste if not b.offen), D("0"))
+        print(f"  {kat:<40} {fmt(s):>12} €   ({mehrzahl(len(liste), 'Posten', 'Posten')})")
+        if details:
+            for b in liste:
+                print(f"      - {b.bezeichnung}: " + ("OFFEN" if b.offen else f"{b.rechnung} = {fmt(b.exakt)} €")
+                      + (f"  [{b.notiz}]" if b.notiz else ""))
+
+
+def kategorien_zeigen(e):
+    """All money of the year by category (taxde.rechner.nach_kategorie), with --details."""
+    from taxde.rechner import nach_kategorie
+    zeilen = nach_kategorie(e)
+    if not zeilen:
+        return
+    print("\n## Nach Kategorie (exakte Beträge; steuer = zählt mit)")
+    for gruppe, kat, s, n in zeilen:
+        print(f"  {gruppe:<16} {kat:<60} {fmt(s):>12} €   ({n})")
 
 
 def eine_pruefen(yaml, details=True) -> int:
@@ -325,6 +354,8 @@ def main(argv=None):
             for b in ab.posten:
                 if b.offen:
                     print(f"  - {b.bezeichnung}: OFFEN" + (f" ({b.notiz})" if b.notiz else ""))
+                elif b.nicht_angesetzt:
+                    print(f"  - {b.bezeichnung}: {b.rechnung} = {fmt(b.exakt)} €, NICHT ANGESETZT  [{b.notiz}]")
                 else:
                     print(f"  - {b.bezeichnung}: {b.rechnung} = {fmt(b.exakt)} € → {fmt(b.eintrag)} €"
                           + (f"  [{b.notiz}]" if b.notiz else ""))
@@ -349,6 +380,14 @@ def main(argv=None):
         print("\n## Offen (zählt noch nicht mit)")
         for o in e.offen:
             print(f"  - {o}")
+    if e.nicht_angesetzt:
+        print("\n## Nicht angesetzt (bewusst, zählt nicht mit)")
+        for o in e.nicht_angesetzt:
+            print(f"  - {o}")
+    if e.ausgaben:
+        ausgaben_zeigen(e, a.details)
+    if a.details:
+        kategorien_zeigen(e)
     if e.hinweise:
         print("\n## Hinweise")
         for h in e.hinweise:

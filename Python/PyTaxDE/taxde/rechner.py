@@ -48,6 +48,8 @@ class Ergebnis:
     abschnitte: list = field(default_factory=list)
     werte: dict = field(default_factory=dict)        # key figures for tests and the summary
     offen: list = field(default_factory=list)
+    nicht_angesetzt: list = field(default_factory=list)   # items marked `ansetzen: false`, as text
+    ausgaben: list = field(default_factory=list)          # list[Betrag]: spending outside the return (`ausgaben:`)
     hinweise: list = field(default_factory=list)
     zeilen_geprueft: bool = True
     simulation: object = None                         # simulation.Simulation
@@ -103,12 +105,19 @@ class Rechner:
     def liste(self, titel, posten) -> Abschnitt:
         a = Abschnitt(titel)
         for p in posten or []:
+            ansetzen = _ansetzen(p, titel)
             b = berechne(p, self.r)
             b.kategorie = str(p.get("kategorie") or "")
             b.belege = [p["belege"]] if isinstance(p.get("belege"), str) else list(p.get("belege") or [])
             a.posten.append(b)
             if b.offen:
                 self.e.offen.append(f"{titel}: {b.bezeichnung}" + (f" – {b.notiz}" if b.notiz else ""))
+            elif not ansetzen:
+                # kept in the file and checked (amount, receipts), but deliberately not claimed
+                b.nicht_angesetzt = True
+                grund = str(p.get("grund") or "")
+                b.notiz = "nicht angesetzt" + (f": {grund}" if grund else "") + (f"; {b.notiz}" if b.notiz else "")
+                self.e.nicht_angesetzt.append(f"{titel}: {b.bezeichnung} ({fmt(b.exakt)} €)" + (f" – {grund}" if grund else ""))
             elif p.get("nicht_anerkannt"):
                 # filed, but not recognised by the tax office: shown, not counted, so the return still reads as
                 # filed and the simulation still meets the notice
@@ -195,7 +204,7 @@ class Rechner:
         # (AfA) for the year is deductible, and that amount is the user's to state, marked `afa: true`.
         arbeitsmittel = []
         for p in wk.get("arbeitsmittel") or []:
-            if not p.get("offen") and not p.get("afa"):
+            if not p.get("offen") and not p.get("afa") and p.get("ansetzen", True) is not False:
                 b = berechne(p, self.r)
                 if b.exakt > self.r.gwg_grenze_brutto:
                     p = {**p, "offen": True, "notiz": f"{fmt(b.exakt)} € über {fmt(self.r.gwg_grenze_brutto)} € brutto, "
@@ -410,7 +419,7 @@ class Rechner:
             if k.get("betreuungskosten"):
                 ab = self.liste(f"Sonderausgaben: Kinderbetreuungskosten {name}", k["betreuungskosten"])
                 # the share of the exact costs, rounded up (1,000.50 × 2 / 3 = 667, not 1,001 × 2 / 3 -> 668)
-                exakt = sum((b.exakt for b in ab.posten if not b.offen and not b.nicht_anerkannt), D("0"))
+                exakt = sum((b.exakt for b in ab.posten if b.zaehlt), D("0"))
                 z, n = r.kinderbetreuung["anteil"]
                 abziehbar = min(euro_auf(exakt * z / n), r.kinderbetreuung["hoechstbetrag"])
                 ab.zeilen.append(f"{fmt(ab.summe)} € × {r.kinderbetreuung['anteil'][0]}/{r.kinderbetreuung['anteil'][1]}, "
@@ -471,6 +480,25 @@ class Rechner:
             raise ValueError(f"ehegatte.datei {eg['datei']}: nicht berechenbar oder anderes Jahr")
         return dict(anderer.simulation.eigen)       # its own figures, before halving
 
+    # ---------------------------------------------------------------- outside the return
+    def ausgaben(self):
+        """`ausgaben:` -- spending that is no part of the return (leisure, presents, the household ...), kept
+        beside it so the year can be evaluated by category. Every item needs a `kategorie`; amounts as in any
+        section, exact to the cent (nothing is rounded, nothing reaches the tax), receipts checked as usual."""
+        for p in self.d.get("ausgaben") or []:
+            name = p.get("bezeichnung", "?")
+            if not str(p.get("kategorie") or "").strip():
+                raise ValueError(f"ausgaben: {name}: kategorie fehlt (z. B. freizeit, geschenke, haushalt)")
+            if "ansetzen" in p or "nicht_anerkannt" in p:
+                raise ValueError(f"ausgaben: {name}: ansetzen/nicht_anerkannt gibt es hier nicht -- "
+                                 "unter ausgaben zählt ohnehin nichts für die Steuer")
+            b = berechne(p, self.r, rundung=cent)
+            b.kategorie = str(p["kategorie"]).strip()
+            b.belege = [p["belege"]] if isinstance(p.get("belege"), str) else list(p.get("belege") or [])
+            if b.offen:
+                self.e.offen.append(f"Ausgaben ({b.kategorie}): {b.bezeichnung}" + (f" – {b.notiz}" if b.notiz else ""))
+            self.e.ausgaben.append(b)
+
     def rechnen(self) -> Ergebnis:
         self.kinder()
         self.anlage_n()
@@ -484,9 +512,47 @@ class Rechner:
         self.haushaltsnah()
         self.vorsorge()
         self.krankheitskosten()
+        self.ausgaben()
         from .simulation import simuliere
         self.e.simulation = simuliere(self.d, self.e, self.r, self.ehegatte())
         return self.e
+
+
+def _ansetzen(p: dict, titel: str) -> bool:
+    a = p.get("ansetzen", True)
+    if not isinstance(a, bool):
+        raise ValueError(f"{titel}: {p.get('bezeichnung', '?')}: ansetzen: true oder false, nicht {a!r}")
+    if not a and (p.get("offen") or p.get("nicht_anerkannt")):
+        raise ValueError(f"{titel}: {p.get('bezeichnung', '?')}: ansetzen: false und offen/nicht_anerkannt zugleich")
+    return a
+
+
+INTERNE_KATEGORIEN = {"homeoffice", "studie_fahrt", "studie_parken", "studie_klein"}   # clusters, not categories
+
+
+def nach_kategorie(e) -> list:
+    """All money of the year by category, for the evaluation beside the return: (gruppe, kategorie, summe, n).
+    gruppe "steuer": what counts in the return, by the item's `kategorie` or else its section; "nicht angesetzt":
+    items with `ansetzen: false`; "ausgaben": the `ausgaben:` outside the return. Exact amounts (with a work
+    share: that share); open items have none and are left out."""
+    summen = {}
+
+    def dazu(gruppe, kategorie, betrag):
+        k = (gruppe, kategorie)
+        s, n = summen.get(k, (D("0"), 0))
+        summen[k] = (s + betrag, n + 1)
+
+    for ab in e.abschnitte:
+        for b in ab.posten:
+            if b.offen or b.nicht_anerkannt:
+                continue
+            kat = b.kategorie if b.kategorie and b.kategorie not in INTERNE_KATEGORIEN else ab.titel
+            dazu("nicht angesetzt" if b.nicht_angesetzt else "steuer", kat, b.exakt)
+    for b in e.ausgaben:
+        if not b.offen:
+            dazu("ausgaben", b.kategorie, b.exakt)
+    reihenfolge = {"steuer": 0, "nicht angesetzt": 1, "ausgaben": 2}
+    return [(g, k, cent(s), n) for (g, k), (s, n) in sorted(summen.items(), key=lambda x: (reihenfolge[x[0][0]], x[0][1]))]
 
 
 def zumutbare_belastung(gde: D, regeln, zusammen: bool = False, kinder: int = 0) -> D:

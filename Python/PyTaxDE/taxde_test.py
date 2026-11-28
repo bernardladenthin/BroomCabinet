@@ -312,6 +312,44 @@ class Rechnen(unittest.TestCase):
         self.assertEqual(e.offen, [])
         self.assertTrue(any("Arbeitszimmer" in h and "nicht anerkannt: kein Mittelpunkt" in h for h in e.hinweise))
 
+    def test_kept_but_not_claimed_is_checked_not_counted(self):
+        wk = {"arbeitsmittel": [{"bezeichnung": "Beamer", "betrag": 211.40, "ansetzen": False, "grund": "umgetauscht",
+                                 "belege": ["rechnung.pdf"]},
+                                {"bezeichnung": "Maus", "betrag": 20},
+                                {"bezeichnung": "Rechner", "betrag": 1500, "ansetzen": False}]}   # no AfA question for it
+        e = Rechner(minimal(werbungskosten=wk)).rechnen()
+        self.assertEqual(e.werte["arbeitsmittel"], 20)
+        self.assertEqual(e.offen, [])
+        self.assertEqual(e.nicht_angesetzt, ["Anlage N: Arbeitsmittel: Beamer (211,40 €) – umgetauscht",
+                                             "Anlage N: Arbeitsmittel: Rechner (1.500,00 €)"])
+        beamer = next(b for a in e.abschnitte for b in a.posten if b.bezeichnung == "Beamer")
+        self.assertTrue(beamer.nicht_angesetzt and not beamer.zaehlt)
+        self.assertEqual(beamer.notiz, "nicht angesetzt: umgetauscht")
+        self.assertEqual(belege({"werbungskosten": wk}), [("Beamer", "rechnung.pdf")])     # still checked
+
+    def test_ansetzen_must_be_true_or_false_and_not_open_at_once(self):
+        for p in ({"bezeichnung": "x", "betrag": 1, "ansetzen": "nein"},
+                  {"bezeichnung": "x", "offen": True, "ansetzen": False}):
+            with self.assertRaises(ValueError):
+                Rechner(minimal(spenden=[p])).rechnen()
+
+    def test_spending_outside_the_return_by_category(self):
+        from taxde.ergebnis import als_dict
+        from taxde.rechner import nach_kategorie
+        aus = [{"bezeichnung": "Buch", "betrag": 12.345, "kategorie": "freizeit"},    # to the cent (12.34), not rounded up
+               {"bezeichnung": "Kino", "betraege": [9, 11], "kategorie": "freizeit"},
+               {"bezeichnung": "Blumen", "betrag": 27, "kategorie": "geschenke"}]
+        e = Rechner(minimal(ausgaben=aus, spenden=[{"bezeichnung": "Verein", "betrag": 10, "kategorie": "verein"}])).rechnen()
+        self.assertEqual(e.werte["spenden"], 10)                                   # untouched by the spending
+        self.assertEqual(als_dict(e)["ausgaben"], {"freizeit": D("32.34"), "geschenke": D("27.00")})
+        self.assertEqual(nach_kategorie(e), [("steuer", "verein", D("10.00"), 1),
+                                             ("ausgaben", "freizeit", D("32.34"), 2), ("ausgaben", "geschenke", D("27.00"), 1)])
+        leer = als_dict(Rechner(minimal()).rechnen())
+        self.assertEqual((leer["nicht_angesetzt"], leer["ausgaben"]), ([], {}))      # no difference for older returns
+        for p in ({"bezeichnung": "ohne", "betrag": 1}, {"bezeichnung": "x", "betrag": 1, "kategorie": "k", "ansetzen": False}):
+            with self.assertRaises(ValueError):
+                Rechner(minimal(ausgaben=[p])).rechnen()
+
     def test_exactly_at_the_limit_counts(self):
         e = Rechner(minimal(werbungskosten={"arbeitsmittel": [{"bezeichnung": "x", "betrag": 952}]})).rechnen()
         self.assertEqual(e.werte["arbeitsmittel"], 952)
