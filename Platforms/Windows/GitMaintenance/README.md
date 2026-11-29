@@ -6,8 +6,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Git maintenance
 
-Housekeeping for a folder full of git clones. For every repository directly
-below the root folder, `Update-GitRepos.ps1`:
+Housekeeping for a folder full of git clones, flat (`<root>\<repo>`) or nested
+(`<root>\<host>\<owner>\<repo>`). Repositories are found by descending until the
+first folder with a `.git` (directory or worktree file); the search never enters a
+repository, never follows junctions or symlinks, skips hidden folders and stops
+after `-MaxDepth` levels (default 4). For every repository, `Update-GitRepos.ps1`:
 
 1. `git fetch --all --prune`, then `git pull --ff-only` (skipped when the
    current branch has no upstream); if a feature branch is checked out, the
@@ -16,7 +19,10 @@ below the root folder, `Update-GitRepos.ps1`:
    branch (`origin/HEAD`) with `git branch -d`
 3. lists local branches whose upstream is gone (deleted on the remote) -- it
    never deletes them
-4. runs `git gc`
+4. runs `git gc` -- pack only: for every git call of the script (also the
+   automatic `gc --auto` of fetch/pull) reflog expiry and pruning are set to
+   `never`, so commits that only the reflog still knows (rewritten by
+   rebase/amend, or work left on a detached HEAD) are never deleted
 
 A failing repository does not stop the run; the ones with errors, and every
 branch whose upstream is gone, are listed at the end.
@@ -25,14 +31,16 @@ branch whose upstream is gone, are listed at the end.
 |------|---------|
 | `Update-GitRepos.ps1` | The script (Windows PowerShell 5.1 or PowerShell 7). |
 | `run_UpdateGitRepos.bat` | Double-click launcher; bypasses the execution policy for this one file. |
+| `Test-RepoLayout.ps1` | Read-only check of a `<host>\<owner>\<repo>` tree, see below. |
 | `TODO.md` | What the script does not do yet. |
 
 ## Usage
 
 ```bat
-run_UpdateGitRepos.bat                       all repos next to this BroomCabinet clone
+run_UpdateGitRepos.bat                       all repos of the clone tree (<root>\github.com\<owner>\BroomCabinet -> <root>, e.g. X:\git)
 run_UpdateGitRepos.bat -WhatIf               dry run: show what would happen
 run_UpdateGitRepos.bat -Root D:\src          a different folder
+run_UpdateGitRepos.bat -Root D:\src -MaxDepth 1   only repositories directly below D:\src
 ```
 
 Or directly from PowerShell, in the folder that holds the clones:
@@ -67,3 +75,59 @@ agent it returns at once; automation can still call the `.ps1` directly.
   or rebase-merged, but a remote branch can also be deleted unmerged. The run
   names each one (and says so when it is the checked-out branch, whose pull is
   then skipped); check the PR before deleting it with `git branch -D`.
+
+## Layout check
+
+`Test-RepoLayout.ps1` checks a tree in which the path of every repository is
+derived from its `origin` URL (`git@github.com:owner/repo.git` ->
+`<root>\github.com\owner\repo`), and reports everything that would get lost or
+out of sync when working on several machines. Nothing in the repositories is
+written: no fetch, no index refresh, and it never prompts for credentials.
+
+```powershell
+Test-RepoLayout.ps1 -Root X:\git            # offline: state of the last fetch
+Test-RepoLayout.ps1 -Root X:\git -Online    # also compare with the remote (git ls-remote)
+Test-RepoLayout.ps1 -Root X:\git -NoReport  # console only
+```
+
+The result is printed and written as Markdown to `<root>\check-repos.out.md`
+(`-Report <file>` for another place): checks table, *Problems*, *Only on this
+machine*, *Behind the remote*, *Host folders: not a repository*, *Notes*,
+*Repositories outside the host folders* (with the path each one belongs to)
+and an overview of all repositories (branch, last commit, other remotes).
+
+* **error** -- wrong path for the `origin` URL, no `origin`, origin is not a
+  hosted URL, git refuses the repository (e.g. dubious ownership), remote not
+  reachable.
+* **warning** -- work that exists only on this machine: uncommitted or
+  untracked files, stash entries, commits on no remote (branch without
+  upstream, ahead of it, upstream gone, detached HEAD, diverged), own commits
+  that only the reflog still knows and whose change (patch-id) is in none of
+  your commits on a branch, tag or remote -- a `git gc` deletes those after
+  30 days; path differs in case only; files or folders in a host folder
+  outside any repository.
+
+  "Own" means author or committer is `user.email` (global or of the
+  repository) or one of `-MyEmails`. Other people's commits in the reflog are
+  ignored: they get there when an upstream state was checked out that upstream
+  later rewrote (qemu staging, for example), and they are not your work.
+* **info** -- behind the remote, archived repositories, branches or a detached
+  HEAD whose commits are all on a remote.
+
+Repositories whose remote is gone on purpose (deleted, taken down) go into
+`<root>\check-repos.archived.txt`, one path relative to the root per line, `#`
+for comments (`-ArchivedList <file>` for another file). They are reported as
+archived instead of "remote not reachable", and still appear under *Only on
+this machine*, since the clone is the only copy.
+
+With `-Online` the `git ls-remote` calls run up front, `-Parallel` (default 8)
+at a time; each one is an SSH handshake of about 1.5 s. Remotes with an
+`https://github.com/...` URL are asked over SSH (`git@github.com:...`) instead:
+for huge repositories such as torvalds/linux GitHub answers over HTTPS only
+after 40-110 s, over SSH in about 1.5 s. If SSH fails (no key), the remote
+itself is asked. A call that takes longer than `-RemoteTimeout` (default 30 s)
+is stopped and that remote is listed under *Notes* as not compared.
+
+Only the host folders given by `-Hosts` (default `github.com`, `gitlab.com`)
+below `-Root` are checked in full. Exit code: 0 no warnings or errors,
+1 warnings, 2 errors.
