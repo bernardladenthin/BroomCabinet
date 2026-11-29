@@ -2,31 +2,68 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# Housekeeping for every git repository directly below a folder:
+# Housekeeping for every git repository below a folder (flat, or nested such as
+# host\owner\repo):
 #   1. git fetch --all --prune, then git pull --ff-only (if the branch has an upstream)
 #   2. delete local branches already merged into the default branch (git branch -d)
 #   3. list local branches whose upstream is gone (deleted on the remote); never deletes them
-#   4. git gc
-# Usage: Update-GitRepos.ps1 [-Root <folder>] [-WhatIf]
+#   4. git gc, pack only: no reflog expiry, no pruning of unreachable objects
+# Usage: Update-GitRepos.ps1 [-Root <folder>] [-MaxDepth <n>] [-WhatIf]
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    # Folder whose immediate subdirectories are scanned for repositories.
-    [string]$Root = (Get-Location).Path
+    # Folder below which repositories are searched.
+    [string]$Root = (Get-Location).Path,
+    # How many folder levels below -Root are searched (host\owner\repo is 3).
+    [int]$MaxDepth = 4
 )
 
 # Never delete these, even when merged.
 $protected = @('main', 'master', 'develop')
 
+# gc packs only, it never deletes: no reflog expiry, no pruning of unreachable
+# objects or worktrees. Set for every git call of this script (also the automatic
+# "gc --auto" that fetch and pull may start), so commits that only the reflog still
+# knows - rewritten by rebase/amend, or work left behind on a detached HEAD - survive.
+$safeGc = [ordered]@{
+    'gc.reflogExpire'            = 'never'
+    'gc.reflogExpireUnreachable' = 'never'
+    'gc.pruneExpire'             = 'never'
+    'gc.worktreePruneExpire'     = 'never'
+}
+# Set through .NET, not Set-Item: under -WhatIf Set-Item only reports and sets nothing,
+# and a GIT_CONFIG_COUNT without its keys makes every git call fail.
+$n = 0
+foreach ($k in $safeGc.Keys) {
+    [Environment]::SetEnvironmentVariable("GIT_CONFIG_KEY_$n", $k, 'Process')
+    [Environment]::SetEnvironmentVariable("GIT_CONFIG_VALUE_$n", $safeGc[$k], 'Process')
+    $n++
+}
+[Environment]::SetEnvironmentVariable('GIT_CONFIG_COUNT', "$n", 'Process')
+
+# Descend until the first folder that contains a .git (a directory, or a file for
+# worktrees); never into a repository (submodules, nested clones), never through
+# junctions or symlinks, and like before not into hidden folders.
+function Find-GitRepos([string]$Dir, [int]$Depth) {
+    foreach ($sub in Get-ChildItem -LiteralPath $Dir -Directory -ErrorAction SilentlyContinue) {
+        if ($sub.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if (Test-Path -LiteralPath (Join-Path $sub.FullName '.git')) { $sub }
+        elseif ($Depth -lt $MaxDepth) { Find-GitRepos $sub.FullName ($Depth + 1) }
+    }
+}
+
+$Root   = (Resolve-Path -LiteralPath $Root).Path
 $failed = @()
 $gone   = @()
-$repos  = Get-ChildItem -LiteralPath $Root -Directory | Where-Object { Test-Path (Join-Path $_.FullName '.git') }
+$repos  = @(Find-GitRepos $Root 1)
 if (-not $repos) { Write-Host "No git repositories found below $Root"; return }
 
 foreach ($repo in $repos) {
     $dir = $repo.FullName
+    # Path relative to -Root, e.g. hashcat\hashcat; unique, unlike the folder name.
+    $repoName = $dir.Substring($Root.Length).TrimStart('\')
     Write-Host ''
-    Write-Host "=== $($repo.Name) ===" -ForegroundColor Cyan
+    Write-Host "=== $repoName ===" -ForegroundColor Cyan
     $ok = $true
 
     # Remote default branch, e.g. origin/main; 'HEAD' if origin/HEAD is not set.
@@ -36,7 +73,7 @@ foreach ($repo in $repos) {
     $keep = $protected + $default
 
     # --- 1. fetch + pull ---------------------------------------------------
-    if ($PSCmdlet.ShouldProcess($repo.Name, 'git fetch + pull')) {
+    if ($PSCmdlet.ShouldProcess($repoName, 'git fetch + pull')) {
         git -C $dir fetch --all --prune
         if ($LASTEXITCODE -ne 0) { $ok = $false }
 
@@ -74,7 +111,7 @@ foreach ($repo in $repos) {
     foreach ($line in $merged) {
         $name, $worktree = $line -split '\|', 2
         if ($worktree -or $keep -contains $name) { continue }
-        if ($PSCmdlet.ShouldProcess("$($repo.Name): $name", 'git branch -d')) {
+        if ($PSCmdlet.ShouldProcess("${repoName}: $name", 'git branch -d')) {
             git -C $dir branch -d $name
             if ($LASTEXITCODE -ne 0) { $ok = $false }
         }
@@ -88,16 +125,19 @@ foreach ($repo in $repos) {
         $name, $track = $line -split '\|', 2
         if ($track -ne '[gone]') { continue }
         Write-Host "upstream gone: $name" -ForegroundColor Yellow
-        $gone += "$($repo.Name): $name"
+        $gone += "${repoName}: $name"
     }
 
     # --- 4. gc -------------------------------------------------------------
-    if ($PSCmdlet.ShouldProcess($repo.Name, 'git gc')) {
-        git -C $dir gc --quiet
+    # Pack only, never delete: commits that only the reflog still knows (rewritten by
+    # rebase/amend, or work left behind on a detached HEAD) would otherwise be expired
+    # after 30 days and pruned for good.
+    if ($PSCmdlet.ShouldProcess($repoName, 'git gc (pack only)')) {
+        git -C $dir -c gc.reflogExpire=never -c gc.reflogExpireUnreachable=never -c gc.pruneExpire=never -c gc.worktreePruneExpire=never gc --quiet
         if ($LASTEXITCODE -ne 0) { $ok = $false }
     }
 
-    if (-not $ok) { $failed += $repo.Name }
+    if (-not $ok) { $failed += $repoName }
 }
 
 Write-Host ''

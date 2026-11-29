@@ -5,12 +5,13 @@ REM SPDX-License-Identifier: Apache-2.0
 
 REM Double-click launcher for Update-GitRepos.ps1. Bypasses the script execution
 REM policy for this one file only (nothing is installed or changed).
-REM Unless -Root is given it processes the folder that contains this BroomCabinet
-REM clone (i.e. all sibling repositories); arguments are passed through,
-REM e.g.  run_UpdateGitRepos.bat -WhatIf   or   run_UpdateGitRepos.bat -Root D:\src
+REM Unless -Root is given it processes the root of the clone tree: this BroomCabinet
+REM clone lives at <root>\github.com\<owner>\BroomCabinet, so <root> is six levels
+REM above this folder (Platforms\Windows\GitMaintenance), e.g. X:\git. Arguments are
+REM passed through, e.g.  run_UpdateGitRepos.bat -WhatIf   or   run_UpdateGitRepos.bat -Root D:\src
 echo.%* | findstr /i /c:"-Root" >nul
 if errorlevel 1 (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Update-GitRepos.ps1" -Root "%~dp0..\..\..\.." %*
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Update-GitRepos.ps1" -Root "%~dp0..\..\..\..\..\.." %*
 ) else (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Update-GitRepos.ps1" %*
 )
