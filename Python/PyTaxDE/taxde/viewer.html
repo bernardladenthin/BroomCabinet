@@ -9,17 +9,18 @@ SPDX-License-Identifier: Apache-2.0
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Steuererklärungen</title>
+<link rel="stylesheet" href="tabulator.min.css">
 <style>
 :root { --bg: #f7f6f2; --surface: #ffffff; --ink: #1d211f; --muted: #5d665f; --line: #dcdcd4; --accent: #b4532a;
   --ok: #2f7d4f; --warn: #b8860b; --cap: #c62828; --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --text: system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light;
-  --s1: #2f6f9f; --s2: #2f7d4f; --s3: #b4532a; --s4: #7a5ba6; --s5: #b8860b; --s6: #5d665f; }
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #131715; --surface: #1b201d; --ink: #e8ece8;
   --muted: #9aa59e; --line: #2d3530; --accent: #f08a4b; --ok: #6fcf97; --warn: #e6b34a; --cap: #ff6b6b; color-scheme: dark;
-  --s1: #6fa8dc; --s2: #6fcf97; --s3: #f08a4b; --s4: #b59ae0; --s5: #e6b34a; --s6: #9aa59e; } }
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; } }
 :root[data-theme="dark"] { --bg: #131715; --surface: #1b201d; --ink: #e8ece8; --muted: #9aa59e; --line: #2d3530;
   --accent: #f08a4b; --ok: #6fcf97; --warn: #e6b34a; --cap: #ff6b6b; color-scheme: dark;
-  --s1: #6fa8dc; --s2: #6fcf97; --s3: #f08a4b; --s4: #b59ae0; --s5: #e6b34a; --s6: #9aa59e; }
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--text);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; }
 .wrap { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -58,12 +59,39 @@ details details > summary { font-weight: 500; }
 a { color: var(--accent); }
 .leer { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); }
 .leer.ueber { border-color: var(--accent); color: var(--ink); }
-svg.chart { width: 100%; height: auto; display: block; }
-svg.chart text { font: 11px var(--mono); fill: var(--muted); }
-svg.chart .achse { stroke: var(--line); }
+.ec { width: 100%; }
+.tab { margin: 6px 0 10px; }
+.tabulator { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; font: 13px/1.4 var(--text); }
+.tabulator .tabulator-header, .tabulator .tabulator-header .tabulator-col, .tabulator .tabulator-tableholder .tabulator-table,
+.tabulator .tabulator-footer, .tabulator .tabulator-header .tabulator-calcs-holder, .tabulator .tabulator-footer .tabulator-calcs-holder,
+.tabulator .tabulator-footer .tabulator-calcs-holder .tabulator-row { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.tabulator .tabulator-header .tabulator-col .tabulator-col-content .tabulator-col-title { font: 600 11px/1.2 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tabulator .tabulator-header .tabulator-col input, .tabulator .tabulator-header .tabulator-col select { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; font-size: 12px; }
+.tabulator-row, .tabulator-row.tabulator-row-even { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.tabulator-row.tabulator-row-even { background: color-mix(in srgb, var(--surface) 94%, var(--ink)); }
+.tabulator-row .tabulator-cell { border-color: var(--line); }
+@media (hover: hover) { .tabulator-row.tabulator-selectable:hover { background: color-mix(in srgb, var(--surface) 86%, var(--accent)); } }
+.tabulator-row.tabulator-group, .tabulator-row.tabulator-group:hover { background: var(--bg); color: var(--ink); border-color: var(--line); font-weight: 600; }
+.tabulator-row.tabulator-group span { color: var(--muted); font-weight: 400; margin-left: 8px; }
+.tabulator .tabulator-col-resize-handle, .tabulator-row .tabulator-cell.tabulator-frozen { background: transparent; }
+.tabulator .tabulator-footer .tabulator-page { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.steuerung { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.steuerung select, .steuerung button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-height: 36px; }
 .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font: 12px var(--mono); color: var(--muted); margin-top: 4px; }
 .legende i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 ul.knapp { margin: 4px 0; padding-left: 18px; }
+.jahre { display: flex; flex-wrap: wrap; gap: 6px; }
+.jahre button { font: 500 13px/1 var(--mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 12px; min-height: 36px; cursor: pointer; }
+.jahre button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+.teilung { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 14px; align-items: center; }
+@media (max-width: 560px) { .teilung { grid-template-columns: minmax(0, 1fr); } }
+.rang { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; font-size: 13px; }
+.rang .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rang .name i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.rang .spur { height: 10px; background: var(--bg); border-radius: 0 4px 4px 0; }
+.rang .spur b { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--s1); }
+.rang .wert { font-family: var(--mono); text-align: right; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -84,6 +112,7 @@ ul.knapp { margin: 4px 0; padding-left: 18px; }
     <button role="tab" data-tab="grenzen" aria-selected="false">Grenzen</button>
     <button role="tab" data-tab="erklaerungen" aria-selected="false">Erklärungen</button>
     <button role="tab" data-tab="posten" aria-selected="false">Posten</button>
+    <button role="tab" data-tab="haushalt" aria-selected="false">Haushalt</button>
     <button role="tab" data-tab="kategorien" aria-selected="false">Kategorien</button>
     <button role="tab" data-tab="belege" aria-selected="false">Belege</button>
   </nav>
@@ -91,9 +120,12 @@ ul.knapp { margin: 4px 0; padding-left: 18px; }
   <div class="panel" id="p-grenzen" hidden></div>
   <div class="panel" id="p-erklaerungen" hidden></div>
   <div class="panel" id="p-posten" hidden></div>
+  <div class="panel" id="p-haushalt" hidden></div>
   <div class="panel" id="p-kategorien" hidden></div>
   <div class="panel" id="p-belege" hidden></div>
 </div>
+<script src="echarts.min.js"></script>
+<script src="tabulator.min.js"></script>
 <script>
 "use strict";
 let D = null;
@@ -140,6 +172,7 @@ function oeffnen(name) {
     t.setAttribute("aria-selected", an);
     $("p-" + t.dataset.tab).hidden = !an;
   }
+  diagramme_zeichnen();
 }
 tabs.forEach(t => t.addEventListener("click", () => { oeffnen(t.dataset.tab); history.replaceState(null, "", "#" + t.dataset.tab); }));
 
@@ -171,69 +204,157 @@ function tabelle(kopf, zeilen) {
   return `<div class="twrap"><table><thead><tr>${kopf.map(([t, k]) => `<th${k ? ` class="${k}"` : ""}>${t}</th>`).join("")}</tr></thead><tbody>${zeilen.join("")}</tbody></table></div>`;
 }
 
-/* ------------------------------------------------------------ charts (SVG, no library) */
-function skala(maxWert) {
-  if (maxWert <= 0) return { max: 1, schritt: 1 };
-  const roh = maxWert / 4, p = Math.pow(10, Math.floor(Math.log10(roh)));
-  const schritt = [1, 2, 2.5, 5, 10].map(f => f * p).find(s => s >= roh);
-  return { max: Math.ceil(maxWert / schritt) * schritt, schritt };
+/* ------------------------------------------------------------ charts: Apache ECharts (echarts.min.js beside this page)
+   A chart is a placeholder <div class="ec"> in the HTML built as text; its options wait in DIAGRAMME and are drawn
+   once the panel is visible (a hidden element has no size). Colours come from the page's own tokens, so light and
+   dark mode stay one system; legends stay HTML (legende()), the tooltips are ECharts'. */
+const DIAGRAMME = new Map();
+let diagrammNr = 0;
+function farbwert(f) {                    /* "var(--s1)" -> the token's value now, for the canvas */
+  const m = /^var\((--[\w-]+)\)$/.exec(f || "");
+  return m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() : f;
 }
-function kurzzahl(v) { return Math.abs(v) >= 1000 ? zahl.format(Math.round(v / 100) / 10) + " T" : zahl.format(v); }
-/* bars per category (stacked if several series), optional line for a cap or threshold per category */
-function balken({ kategorien, reihen, linie, linienArt, linienName, hoehe = 230 }) {
-  const B = 640, L = 52, R = 10, O = 10, U = 34, n = kategorien.length;
-  const summen = kategorien.map((_, i) => reihen.reduce((s, r) => s + Math.max(0, r.werte[i] || 0), 0));
-  const minWert = Math.min(0, ...kategorien.map((_, i) => reihen.reduce((s, r) => s + Math.min(0, r.werte[i] || 0), 0)));
-  const { max, schritt } = skala(Math.max(...summen, ...(linie || []).filter(v => v !== null), 1));
-  const unten = minWert < 0 ? -skala(-minWert).max : 0;
-  const y = v => O + (hoehe - O - U) * (1 - (v - unten) / (max - unten));
-  const breite = (B - L - R) / Math.max(n, 1), bw = Math.min(46, breite * 0.62);
-  let s = `<svg class="chart" viewBox="0 0 ${B} ${hoehe}" role="img">`;
-  for (let v = unten; v <= max + 1e-9; v += schritt)
-    s += `<line class="achse" x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${kurzzahl(v)}</text>`;
-  kategorien.forEach((k, i) => {
-    const x = L + breite * i + (breite - bw) / 2;
-    let pos = 0, neg = 0;
-    reihen.forEach((r, j) => {
-      const v = r.werte[i] || 0; if (!v) return;
-      const von = v >= 0 ? pos : neg, bis = von + v;
-      if (v >= 0) pos = bis; else neg = bis;
-      const f = r.farben ? r.farben[i] : farbe(j);
-      s += `<rect x="${x}" y="${Math.min(y(von), y(bis))}" width="${bw}" height="${Math.max(1, Math.abs(y(von) - y(bis)))}" fill="${f}" rx="2"><title>${esc(k)} · ${esc(r.name)}: ${euro(v)}</title></rect>`;
-    });
-    s += `<text x="${L + breite * i + breite / 2}" y="${hoehe - 14}" text-anchor="middle">${esc(k)}</text>`;
-  });
-  if (linie) {   /* a step per category: the cap of that year */
-    linie.forEach((v, i) => {
-      if (v === null || v === undefined) return;
-      const x1 = L + breite * i + 4, x2 = L + breite * (i + 1) - 4;
-      s += `<line x1="${x1}" x2="${x2}" y1="${y(v)}" y2="${y(v)}" stroke="var(--cap)" stroke-width="2.5"${linienArt === "schwelle" ? ' stroke-dasharray="6 4"' : ""}><title>${esc(kategorien[i])} · ${esc(linienName)}: ${euro(v)}</title></line>`;
-    });
+function platzhalter(option, hoehe) {
+  const id = `ec${++diagrammNr}`;
+  DIAGRAMME.set(id, option);
+  return `<div class="ec" id="${id}" style="height:${hoehe}px"></div>`;
+}
+const RASTER = new Map();
+function diagramme_zeichnen() {
+  for (const e of document.querySelectorAll(".tab")) {
+    if (e.offsetParent === null || e.dataset.fertig || !RASTER.has(e.id)) continue;
+    if (typeof Tabulator === "undefined") { e.textContent = "Tabellen brauchen tabulator.min.js neben viewer.html."; continue; }
+    e.dataset.fertig = "1";
+    RASTER.get(e.id)(e);
   }
-  return s + `</svg>`;
+  if (typeof echarts === "undefined") {
+    document.querySelectorAll(".ec").forEach(e => { e.textContent = "Diagramme brauchen echarts.min.js neben viewer.html."; e.style.height = "auto"; });
+    return;
+  }
+  for (const e of document.querySelectorAll(".ec")) {
+    if (e.offsetParent === null) continue;                    /* not visible yet: drawn when its tab opens */
+    let c = echarts.getInstanceByDom(e);
+    if (!c && DIAGRAMME.has(e.id)) {
+      c = echarts.init(e, null, { renderer: "svg" });
+      c.setOption(DIAGRAMME.get(e.id)());
+    }
+    if (c) c.resize();
+  }
+}
+window.addEventListener("resize", () => diagramme_zeichnen());
+document.addEventListener("toggle", () => diagramme_zeichnen(), true);     /* a <details> opened */
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (D) { render(); oeffnen(location.hash.slice(1) || "ueberblick"); } });
+function grundlage() {                    /* what every chart shares: text, axes, tooltip in the page's tokens */
+  const t = { muted: farbwert("var(--muted)"), line: farbwert("var(--line)"), ink: farbwert("var(--ink)"), surface: farbwert("var(--surface)") };
+  return { t, achse: { axisLine: { lineStyle: { color: t.line } }, axisTick: { show: false }, axisLabel: { color: t.muted, fontFamily: "monospace", fontSize: 11 },
+    splitLine: { lineStyle: { color: t.line } } }, tooltip: { backgroundColor: t.surface, borderColor: t.line, textStyle: { color: t.ink, fontSize: 12 } } };
+}
+/* a table (Tabulator): every column sortable, a filter in every header, amounts summed at the foot (and per
+   group); `gruppen`: the fields one may group by, offered in a select above it (the first one is used) */
+function raster(zeilen, spalten, { gruppen = [], hoehe = 480, ...opt } = {}) {
+  const id = `ec${++diagrammNr}`;
+  RASTER.set(id, el => {
+    const t = new Tabulator(el, { data: zeilen, columns: spalten.map(({ gruppensumme, ...c }) => c), layout: "fitDataStretch", maxHeight: hoehe, placeholder: "keine Zeilen",
+      columnCalcs: "both", groupBy: gruppen.length ? gruppen[0][0] : false, groupStartOpen: true,
+      groupHeader: (wert, n, daten) => {
+        const g = spalten.find(s => s.gruppensumme);
+        return `${esc(wert || "–")}<span>${n} · ${g ? euro(Math.round(daten.reduce((x, d) => x + (+d[g.field] || 0), 0) * 100) / 100) : ""}</span>`;
+      }, ...opt });
+    const st = document.getElementById(id + "-g");
+    if (st) st.addEventListener("change", () => t.setGroupBy(st.value || false));
+    const csv = document.getElementById(id + "-csv");
+    if (csv) csv.addEventListener("click", () => t.download("csv", "tabelle.csv", { delimiter: ";" }));
+  });
+  return `<div class="steuerung">${gruppen.length ? `<label>gruppieren nach <select id="${id}-g">${gruppen.map(([f, t]) => `<option value="${esc(f)}">${esc(t)}</option>`).join("")}<option value="">nicht gruppieren</option></select></label>` : ""}` +
+    `<button type="button" id="${id}-csv">als CSV</button><span>${zeilen.length} Zeilen · Spaltenkopf: sortieren, Feld darunter: filtern</span></div><div class="tab" id="${id}"></div>`;
+}
+const sp = {      /* column kinds */
+  text: (title, field, w) => ({ title, field, headerFilter: "input", ...(w ? { width: w } : {}), formatter: c => esc(c.getValue() ?? "") }),
+  liste: (title, field) => ({ title, field, headerFilter: "list", headerFilterParams: { valuesLookup: true, clearable: true }, formatter: c => esc(c.getValue() ?? "") }),
+  geld: (title, field, summe = true, gruppensumme = false) => ({ title, field, hozAlign: "right", sorter: "number", headerFilter: "input",
+    headerFilterFunc: (f, v) => String(v ?? "").includes(f.replace(",", ".")), formatter: c => c.getValue() === null || c.getValue() === undefined ? "–" : euro(c.getValue()),
+    ...(summe ? { bottomCalc: "sum", bottomCalcFormatter: c => euro(Math.round((c.getValue() || 0) * 100) / 100) } : {}), gruppensumme, cssClass: "num" }),
+  zahl: (title, field) => ({ title, field, hozAlign: "right", sorter: "number", headerFilter: "input" }),
+  datum: (title, field) => ({ title, field, sorter: "string", headerFilter: "input", width: 110 }),
+};
+const kurzzahl = v => Math.abs(v) >= 1000 ? zahl.format(Math.round(v / 100) / 10) + " T" : zahl.format(v);
+/* bars per category (stacked if several series), optional step line for a cap or threshold per category */
+function balken({ kategorien, reihen, linie, linienArt, linienName, hoehe = 240 }) {
+  return platzhalter(() => {
+    const g = grundlage();
+    const serien = reihen.map((r, j) => ({ name: r.name, type: "bar", stack: "a", barMaxWidth: 46,
+      data: r.werte.map((v, i) => ({ value: v || 0, itemStyle: { color: farbwert(r.farben ? r.farben[i] : farbe(j)), borderRadius: (v || 0) >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] } })) }));
+    if (linie) serien.push({ name: linienName, type: "line", step: "middle", symbol: "none", data: linie,
+      lineStyle: { color: farbwert("var(--cap)"), width: 2.5, type: linienArt === "schwelle" ? "dashed" : "solid" }, z: 5 });
+    return { animation: false, grid: { left: 56, right: 12, top: 12, bottom: 30 },
+      tooltip: { ...g.tooltip, trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: v => euro(v) },
+      xAxis: { type: "category", data: kategorien, ...g.achse, splitLine: { show: false } },
+      yAxis: { type: "value", ...g.achse, axisLabel: { ...g.achse.axisLabel, formatter: kurzzahl } }, series: serien };
+  }, hoehe);
 }
 function linien({ kategorien, reihen, hoehe = 250 }) {
-  const B = 640, L = 52, R = 10, O = 10, U = 34, n = kategorien.length;
-  const alle = reihen.flatMap(r => r.werte.filter(v => v !== null && v !== undefined));
-  const { max, schritt } = skala(Math.max(...alle, 1));
-  const unten = Math.min(0, ...alle) < 0 ? -skala(-Math.min(...alle)).max : 0;
-  const y = v => O + (hoehe - O - U) * (1 - (v - unten) / (max - unten));
-  const x = i => n === 1 ? (L + B - R) / 2 : L + 12 + (B - L - R - 24) * i / (n - 1);
-  let s = `<svg class="chart" viewBox="0 0 ${B} ${hoehe}" role="img">`;
-  for (let v = unten; v <= max + 1e-9; v += schritt)
-    s += `<line class="achse" x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${kurzzahl(v)}</text>`;
-  kategorien.forEach((k, i) => { s += `<text x="${x(i)}" y="${hoehe - 14}" text-anchor="middle">${esc(k)}</text>`; });
-  reihen.forEach((r, j) => {
-    const pkt = r.werte.map((v, i) => v === null || v === undefined ? null : [x(i), y(v), v, i]).filter(Boolean);
-    s += `<polyline fill="none" stroke="${farbe(j)}" stroke-width="2.2" points="${pkt.map(p => p[0] + "," + p[1]).join(" ")}"/>`;
-    s += pkt.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${farbe(j)}"><title>${esc(kategorien[p[3]])} · ${esc(r.name)}: ${euro(p[2])}</title></circle>`).join("");
-  });
-  return s + `</svg>`;
+  return platzhalter(() => {
+    const g = grundlage();
+    return { animation: false, grid: { left: 56, right: 12, top: 12, bottom: 30 },
+      tooltip: { ...g.tooltip, trigger: "axis", valueFormatter: v => euro(v) },
+      xAxis: { type: "category", data: kategorien, boundaryGap: false, ...g.achse, splitLine: { show: false } },
+      yAxis: { type: "value", ...g.achse, axisLabel: { ...g.achse.axisLabel, formatter: kurzzahl } },
+      series: reihen.map((r, j) => ({ name: r.name, type: "line", data: r.werte, connectNulls: false, symbolSize: 8,
+        lineStyle: { width: 2, color: farbwert(farbe(j)) }, itemStyle: { color: farbwert(farbe(j)), borderColor: g.t.surface, borderWidth: 2 } })) };
+  }, hoehe);
 }
 function legende(eintraege) {
   return `<div class="legende">${eintraege.map(([n, f, strich]) => strich
     ? `<span><svg width="18" height="10"><line x1="0" x2="18" y1="5" y2="5" stroke="var(--cap)" stroke-width="2.5"${strich === "schwelle" ? ' stroke-dasharray="5 3"' : ""}/></svg> ${esc(n)}</span>`
     : `<span><i style="background:${f}"></i>${esc(n)}</span>`).join("")}</div>`;
+}
+/* part of a whole: at most six parts, the smallest folded into "übrige" (never a generated seventh hue) */
+function teilen(eintraege, max = 6) {
+  const t = eintraege.filter(x => x.wert > 0).sort((a, b) => b.wert - a.wert);
+  if (t.length <= max) return t;
+  const rest = t.slice(max - 1);
+  return [...t.slice(0, max - 1), { name: `übrige (${rest.length})`, wert: rest.reduce((s, x) => s + x.wert, 0), rest: true, teile: rest }];
+}
+const teilfarbe = (x, i) => x.rest ? "var(--muted)" : farbe(i);
+/* a ring: one whole and its parts (at most six, see teilen), 2px gaps in the surface colour, the total in the middle */
+function ring(teile, mitte) {
+  const summe = teile.reduce((s, x) => s + x.wert, 0);
+  return `<div style="max-width:220px;width:100%;margin:0 auto">` + platzhalter(() => {
+    const g = grundlage();
+    return { animation: false, tooltip: { ...g.tooltip, trigger: "item", formatter: x => `${esc(x.name)}: ${euro(x.value)} (${prozent(x.value / summe)})` },
+      title: { text: kurzzahl(summe), subtext: mitte || "€", left: "center", top: "39%", itemGap: 2,
+        textStyle: { color: g.t.ink, fontSize: 15, fontWeight: 600 }, subtextStyle: { color: g.t.muted, fontSize: 11 } },
+      series: [{ type: "pie", radius: ["58%", "92%"], label: { show: false }, labelLine: { show: false },
+        itemStyle: { borderColor: g.t.surface, borderWidth: 2 }, emphasis: { scale: false },
+        data: teile.map((x, i) => ({ name: x.name, value: Math.round(x.wert * 100) / 100, itemStyle: { color: farbwert(teilfarbe(x, i)) } })) }] };
+  }, 200) + `</div>`;
+}
+/* the same parts as a ranked list: a swatch, the name, a bar on one baseline, the amount and its share */
+function rangliste(teile) {
+  const summe = teile.reduce((s, x) => s + x.wert, 0), max = Math.max(...teile.map(x => x.wert), 1);
+  return `<div class="rang">${teile.map((x, i) => `<span class="name" title="${esc(x.rest ? x.teile.map(t => t.name).join(", ") : x.name)}"><i style="background:${teilfarbe(x, i)}"></i>${esc(x.name)}</span>` +
+    `<span class="spur"><b style="width:${(100 * x.wert / max).toFixed(1)}%"></b></span>` +
+    `<span class="wert">${euro(Math.round(x.wert * 100) / 100)} · ${prozent(summe ? x.wert / summe : 0)}</span>`).join("")}</div>`;
+}
+/* the ring folds the tail into "übrige"; the ranked list beside it names every part, the folded ones in grey */
+function teilung(eintraege, mitte) {
+  const t = teilen(eintraege);
+  if (!t.length) return `<p class="sub">Keine Werte.</p>`;
+  const einzeln = t.filter(x => !x.rest), rest = t.find(x => x.rest);
+  const liste = [...einzeln, ...(rest ? rest.teile.map(x => ({ ...x, rest: true, teile: [x] })) : [])];
+  return `<div class="teilung">${ring(t, mitte)}${rangliste(liste)}</div>`;
+}
+function summiert(paare) {      /* [[name, wert], ...] -> [{name, wert}] summed by name */
+  const m = new Map();
+  for (const [n, w] of paare) m.set(n, (m.get(n) || 0) + w);
+  return [...m].map(([name, wert]) => ({ name, wert }));
+}
+function jahrknoepfe(id, jahre, gewaehlt) {
+  return `<div class="jahre" id="${id}" role="group" aria-label="Jahr">${jahre.map(([wert, text]) =>
+    `<button type="button" data-wert="${esc(wert)}" aria-pressed="${wert === gewaehlt}">${esc(text)}</button>`).join("")}</div>`;
+}
+function jahrknoepfe_binden(id, zeichnen) {
+  $(id).querySelectorAll("button").forEach(b => b.addEventListener("click", () => zeichnen(b.dataset.wert)));
 }
 /* category labels: the year, the person where there are two, the file where a year comes twice */
 function kategorien(punkte) {
@@ -243,6 +364,8 @@ function kategorien(punkte) {
 
 /* ------------------------------------------------------------ the tabs' contents */
 function render() {
+  DIAGRAMME.clear();
+  RASTER.clear();
   const U = D.uebergreifend || {}, reihe = U.zeitreihe || [];
   const mit = reihe.filter(z => z.erstattung !== undefined);
   const kat = kategorien(mit.map(z => ({ jahr: z.jahr, quelle: z.quelle, person: "" })));
@@ -363,16 +486,15 @@ function render() {
     for (const p of b.anzeige.ausgaben || [])        /* outside the return: shown and searchable, never summed with it */
       posten.push({ jahr: b.anzeige.jahr, q, ab: `Ausgaben: ${p.kategorie}`, p: { ...p, eintrag: p.exakt, status: p.status || "ausgabe" } });
   }
-  $("p-posten").innerHTML = `<section><h2>Alle Posten (${posten.length})</h2><input type="search" id="suche" placeholder="suchen: Bezeichnung, Abschnitt, Jahr …"></section><div id="postenliste"></div>`;
-  const zeichnen = filter => {
-    const f = filter.toLowerCase();
-    const treffer = posten.filter(x => !f || `${x.jahr} ${x.ab} ${x.p.bezeichnung} ${x.p.status} ${x.p.kategorie}`.toLowerCase().includes(f));
-    $("postenliste").innerHTML = tabelle([["Jahr"], ["Abschnitt"], ["Posten"], ["Eintrag", "num"], ["Belege"]], treffer.map(x =>
-      `<tr><td>${x.jahr}</td><td class="sub">${esc(x.ab)}</td><td>${esc(x.p.bezeichnung)} ${status(x.p.status)}</td><td class="num">${euro(x.p.eintrag)}</td><td>${x.p.belege.map(y => beleg(y, 2)).join("")}</td></tr>`)) +
-      `<p class="sub">${treffer.length} Treffer, Summe der Einträge ${euro(treffer.filter(x => !x.p.status).reduce((s, x) => s + x.p.eintrag, 0))} (nur was in der Erklärung zählt: ohne offene, nicht anerkannte, nicht angesetzte und Ausgaben außerhalb der Steuer)</p>`;
-  };
-  $("suche").addEventListener("input", e => zeichnen(e.target.value));
-  zeichnen("");
+  $("p-posten").innerHTML = `<section><h2>Alle Posten (${posten.length})</h2><p class="lede">Jeder Posten jedes Jahres. Die Summe am Fuß zählt
+    alles, was gefiltert ist; was in der Erklärung zählt, zeigt die Spalte Status leer (ohne offene, nicht anerkannte, nicht angesetzte und
+    Ausgaben außerhalb der Steuer).</p></section>` +
+    raster(posten.map(x => ({ jahr: String(x.jahr), abschnitt: x.ab, bezeichnung: x.p.bezeichnung, status: x.p.status || "", kategorie: x.p.kategorie || "",
+      eintrag: x.p.eintrag, belege: x.p.belege })), [sp.liste("Jahr", "jahr"), sp.liste("Abschnitt", "abschnitt"), sp.text("Posten", "bezeichnung", 320),
+      sp.liste("Status", "status"), sp.liste("Kategorie", "kategorie"), sp.geld("Eintrag", "eintrag", true, true),
+      { title: "Belege", field: "belege", headerSort: false, formatter: c => (c.getValue() || []).map(y => beleg(y, 2)).join("") }],
+      { gruppen: [["jahr", "Jahr"], ["abschnitt", "Abschnitt"], ["kategorie", "Kategorie"]], hoehe: 640, groupStartOpen: false,
+        initialSort: [{ column: "jahr", dir: "desc" }] });
 
   /* categories: every item of every year by its own `kategorie` -- independent of the section it is filed in
      (Arbeitsmittel can be "speicher" or "datentraeger"); without one, its section stands in. Three groups: what
@@ -392,21 +514,22 @@ function render() {
   }
   const betrag = x => x.p.status === "offen" ? 0 : x.p.exakt;
   const jahre = [...new Set(eintraege.map(x => x.jahr))].sort();
-  h = `<section><h2>Kategorien</h2><p class="lede">Jeder Posten nach seiner eigenen <code>kategorie</code> -- unabhängig vom Abschnitt, in dem er steht
+  /* one year at a time: how its money splits (a ring and the ranked list), then every category to unfold;
+     across the years only the total per year, as a line of text -- a bar per year and category said little */
+  const kategorien_zeichnen = jahr => {
+  let h = `<section><h2>Kategorien</h2><p class="lede">Jeder Posten nach seiner eigenen <code>kategorie</code> -- unabhängig vom Abschnitt, in dem er steht
     (ein Arbeitsmittel kann „speicher“ oder „datentraeger“ sein); ohne eigene Kategorie steht der Abschnitt dafür (<i>kursiv</i>).
     Exakte Beträge, bei Anteilen der Anteil; offene Posten stehen in der Liste, zählen aber nicht. Nur die erste Gruppe fließt in die Steuer.
-    Jede Zeile lässt sich aufklappen: die Posten mit ihren Belegen.</p></section>`;
+    Jede Zeile lässt sich aufklappen: die Posten mit ihren Belegen.</p></section>` +
+    (jahre.length ? jahrknoepfe("kat-jahre", jahre.map(j => [j, j]), jahr) : "");
   if (!eintraege.length) h += `<p class="sub">Keine Posten.</p>`;
   for (const [g, titel] of GRUPPEN) {
     const zeilen = eintraege.filter(x => x.gruppe === g);
     if (!zeilen.length) continue;
     const kats = [...new Set(zeilen.map(x => x.kat))].sort((a, b) => a.localeCompare(b, "de"));
     const wert = (kat, j) => zeilen.filter(x => x.kat === kat && (!j || x.jahr === j)).reduce((s, x) => s + betrag(x), 0);
-    h += `<div class="card"><h3>${esc(titel)}</h3>`;
-    if (jahre.length > 1 || g !== "steuer")
-      h += balken({ kategorien: jahre, reihen: kats.map((kat, i) => ({ name: kat, werte: jahre.map(j => wert(kat, j)), farben: jahre.map(() => farbe(i)) })) }) +
-        legende(kats.map((kat, i) => [kat, farbe(i)]));
-    h += `<p class="sub">${jahre.map(j => `${j}: ${euro(kats.reduce((s, kat) => s + wert(kat, j), 0))}`).join(" · ")}</p>`;
+    h += `<div class="card"><h3>${esc(titel)} · ${esc(jahr)}</h3>` + teilung(kats.map(kat => ({ name: kat, wert: wert(kat, jahr) })));
+    h += `<p class="sub">Je Jahr: ${jahre.map(j => `${j}: ${euro(kats.reduce((s, kat) => s + wert(kat, j), 0))}`).join(" · ")}</p>`;
     for (const kat of kats) {
       const posten = zeilen.filter(x => x.kat === kat).sort((a, b) => b.jahr.localeCompare(a.jahr));
       const eigen = posten.some(x => x.eigen);
@@ -421,6 +544,147 @@ function render() {
     h += `</div>`;
   }
   $("p-kategorien").innerHTML = h;
+  diagramme_zeichnen();
+  if (jahre.length) jahrknoepfe_binden("kat-jahre", kategorien_zeichnen);
+  };
+  kategorien_zeichnen(jahre[jahre.length - 1]);
+
+  /* the household (haushalt:): per year the plan per month, the year from the statements, wealth and loans */
+  const hh = liste.filter(([, b]) => b.anzeige && b.anzeige.haushalt);
+  const haushalt_zeichnen = q => {
+    let h = `<section><h2>Haushalt</h2><p class="lede">Der Block <code>haushalt:</code> der Erklärung: jede regelmäßige Zahlung auf den Monat
+      umgerechnet (Plan), die Kontoauszüge Buchung für Buchung zugeordnet (Ist), Vermögen und Kredite. Die YAML-Datei ist die Wahrheit.</p></section>`;
+    if (!hh.length) { $("p-haushalt").innerHTML = h + `<p class="sub">Keine Erklärung mit <code>haushalt:</code>.</p>`; return; }
+    h += jahrknoepfe("hh-jahre", hh.map(([k, b]) => [k, hh.filter(([, c]) => c.anzeige.jahr === b.anzeige.jahr).length > 1 ? `${b.anzeige.jahr} ${kurz(k)}` : `${b.anzeige.jahr}`]), q);
+    const b = hh.find(([k]) => k === q)[1], a = b.anzeige.haushalt, s = a.summen, i = s.ist, jahr = b.anzeige.jahr;
+    const gruppe = k => a.gruppen[k] || k;
+    h += `<div class="tsum">
+      <div class="kpi"><span>Einnahmen / Monat</span><b>${euro(s.einnahmen)}</b></div>
+      <div class="kpi"><span>Ausgaben / Monat</span><b>${euro(s.ausgaben)}</b></div>
+      <div class="kpi"><span>Vermögensaufbau / Monat</span><b>${euro(s.vermoegensaufbau)}</b></div>
+      <div class="kpi"><span>Bilanz / Monat (mit Schätzungen)</span><b>${euro(s.bilanz)}</b></div>
+      <div class="kpi"><span>Nettovermögen</span><b>${euro(s.vermoegen.netto)}</b></div>` +
+      (i ? `<div class="kpi"><span>Ersparnis ${jahr} bis ${esc(i.bis.slice(8, 10) + "." + i.bis.slice(5, 7) + ".")}</span><b>${euro(i.ersparnis)}</b></div>
+      <div class="kpi"><span>Buchungen nicht zugeordnet</span><b>${i.anzahl_nicht_zugeordnet} von ${i.buchungen}</b></div>` : "") + `</div>`;
+
+    /* the plan: spending per month by group (of a loan's rate only the interest; repayment and saving apart) */
+    const plan = a.zeilen.filter(z => z.aktiv && z.monatlich < 0 && !z.art).map(z => [z.gruppe, -(z.monatlich - z.tilgung_monatlich)]);
+    const aufbau = a.zeilen.filter(z => z.aktiv && z.monatlich < 0).map(z => [z.bezeichnung, z.art ? -z.monatlich : -z.tilgung_monatlich]);
+    h += `<div class="cards"><div class="card"><h3>Ausgaben je Monat nach Gruppe (Plan)</h3><p class="sub">Verträge, Schätzungen und Rücklagen; von Kreditraten nur die Zinsen.</p>` +
+      teilung(summiert(plan)) + `</div>`;
+    h += `<div class="card"><h3>Vermögensaufbau je Monat (Plan)</h3><p class="sub">Sparraten und der Tilgungsanteil der Kreditraten.</p>` +
+      teilung(summiert(aufbau)) + `</div>`;
+    if (i) {
+      const ab = Object.values(a.je_monat).flatMap(m => Object.entries(m)).filter(([, v]) => v < 0).map(([k, v]) => [gruppe(k), -v]);
+      h += `<div class="card"><h3>Abbuchungen ${jahr} nach Gruppe (Kontoauszüge)</h3><p class="sub">Alles, was die Konten verließ, ohne Umbuchungen zwischen eigenen Konten; Kreditraten und Sparraten voll.</p>` +
+        teilung(summiert(ab)) + `</div>`;
+      const monate = Object.keys(a.je_monat).sort();      /* "10" would come before "01" in a JS object */
+      const MN = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+      const ein = monate.map(m => Object.values(a.je_monat[m]).filter(v => v > 0).reduce((x, v) => x + v, 0));
+      const aus = monate.map(m => Object.values(a.je_monat[m]).filter(v => v < 0).reduce((x, v) => x + v, 0));
+      h += `<div class="card"><h3>Monat für Monat (Kontoauszüge)</h3>` +
+        balken({ kategorien: monate.map(m => MN[+m - 1]), reihen: [{ name: "Eingänge", werte: ein, farben: ein.map(() => farbe(0)) }, { name: "Abbuchungen", werte: aus, farben: aus.map(() => farbe(1)) }] }) +
+        legende([["Eingänge", farbe(0)], ["Abbuchungen", farbe(1)]]) +
+        falt("Zahlen", tabelle([["Monat"], ["Eingänge", "num"], ["Abbuchungen", "num"], ["Saldo", "num"]], monate.map((m, k) =>
+          `<tr><td>${MN[+m - 1]}</td><td class="num">${euro(ein[k])}</td><td class="num">${euro(aus[k])}</td><td class="num">${euro(Math.round((ein[k] + aus[k]) * 100) / 100)}</td></tr>`))) + `</div>`;
+    }
+    const aktiva = a.vermoegen.filter(v => v.betrag > 0).map(v => [v.typ, v.betrag]);
+    const schulden = [...a.vermoegen.filter(v => v.betrag < 0).map(v => [v.bezeichnung, -v.betrag]), ...a.kredite.map(k => [k.bezeichnung, k.restschuld_aktuell])];
+    h += `<div class="card"><h3>Vermögen nach Art</h3><p class="sub">Jede Zeile mit ihrem eigenen Stand; Konten aus den Kontoauszügen.</p>` + teilung(summiert(aktiva)) + `</div>`;
+    h += `<div class="card"><h3>Schulden</h3>` + teilung(summiert(schulden)) + `</div>`;
+    if (a.kredite.length) {
+      const jahre_k = [...new Set(a.kredite.flatMap(k => k.verlauf.map(x => x.jahr)))].sort((x, y) => x - y);
+      h += `<div class="card"><h3>Restschuld bis zum Ende</h3><p class="sub">Je 31.12., gerechnet aus der Restschuld laut Kontoauszug, der Rate und dem Zinssatz.</p>` +
+        linien({ kategorien: jahre_k.map(String), reihen: a.kredite.map(k => ({ name: k.bezeichnung, werte: jahre_k.map(j => (k.verlauf.find(x => x.jahr === j) || {}).restschuld ?? null) })) }) +
+        legende(a.kredite.map((k, n) => [k.bezeichnung, farbe(n)])) +
+        tabelle([["Kredit"], ["Restschuld", "num"], ["Zinssatz", "num"], ["Herkunft"], ["getilgt"], ["laut Vertrag"], [`Zinsen ${jahr}`, "num"], [`Tilgung ${jahr}`, "num"]], a.kredite.map(k =>
+          `<tr><td>${esc(k.bezeichnung)}</td><td class="num">${euro(k.restschuld_aktuell)}<div class="sub">${esc(k.stand_aktuell)}</div></td><td class="num">${(k.zinssatz * 100).toLocaleString("de-DE", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} %</td>` +
+          `<td class="sub">${esc(k.zinssatz_herkunft)}</td><td>${esc(k.ende_rechnung)}</td><td>${esc(k.ende_vertrag || "–")}</td>` +
+          `<td class="num">${euro(k.jahr.zinsen)}</td><td class="num">${euro(k.jahr.tilgung)}</td></tr>`)) + `</div>`;
+    }
+    h += `</div>`;
+
+    /* across the years: wealth by kind, once two years have a household */
+    if (hh.length > 1) {
+      const typen = teilen(summiert(hh.flatMap(([, c]) => c.anzeige.haushalt.vermoegen.filter(v => v.betrag > 0).map(v => [v.typ, v.betrag]))));
+      const art = v => typen.some(t => !t.rest && t.name === v.typ) ? v.typ : "übrige";
+      h += `<div class="card"><h3>Vermögen über die Jahre</h3>` + balken({ kategorien: hh.map(([, c]) => `${c.anzeige.jahr}`),
+        reihen: typen.map((t, n) => ({ name: t.rest ? "übrige" : t.name, werte: hh.map(([, c]) => c.anzeige.haushalt.vermoegen.filter(v => v.betrag > 0 && art(v) === (t.rest ? "übrige" : t.name)).reduce((x, v) => x + v.betrag, 0)),
+          farben: hh.map(() => teilfarbe(t, n)) })) }) + legende(typen.map((t, n) => [t.rest ? "übrige" : t.name, teilfarbe(t, n)])) +
+        `<p class="sub">Netto: ${hh.map(([, c]) => `${c.anzeige.jahr}: ${euro(c.anzeige.haushalt.summen.vermoegen.netto)}`).join(" · ")}</p></div>`;
+    }
+
+    /* the details, each to unfold: tables to sort, filter and group (Tabulator) */
+    const posten = a.zeilen.map(z => ({ ...z, status: z.aktiv ? "aktiv" : "ruhend", notiz: z.notiz || z.grundlage,
+      monatlich_aktiv: z.aktiv ? z.monatlich_exakt : 0, gebucht: z.ist ? z.ist.anzahl : null, zuletzt: z.ist ? z.ist.letzte : null,
+      am: z.ist ? z.ist.letztes_datum : "", passt: !z.ist ? "" : !z.ist.anzahl ? "keine Buchung" : z.ist.letzte === z.betrag ? "ja" : "≠ Vertrag" }));
+    const zeilenspalten = [sp.text("Posten", "bezeichnung", 260), sp.liste("Gruppe", "gruppe"), sp.liste("Kategorie", "kategorie"),
+      sp.liste("Status", "status"), sp.geld("Betrag", "betrag", false), sp.zahl("Monate", "zyklus"),
+      sp.geld("monatlich (aktiv)", "monatlich_aktiv", true, true), sp.liste("Zahlungsweg", "zahlungsweg"), sp.liste("Art", "art"),
+      sp.zahl("gebucht", "gebucht"), sp.geld("zuletzt", "zuletzt", false), sp.text("am", "am", 100), sp.liste("passt", "passt"), sp.text("Notiz", "notiz", 300)];
+    const nach = [["gruppe", "Gruppe"], ["kategorie", "Kategorie"], ["zahlungsweg", "Zahlungsweg"], ["status", "Status"]];
+    h += falt(`Verträge: die monatliche Bilanz (${posten.filter(z => z.quelle === "vertraege").length}, davon ${s.ruhend} ruhend)`,
+      raster(posten.filter(z => z.quelle === "vertraege"), zeilenspalten, { gruppen: nach, initialSort: [{ column: "monatlich_aktiv", dir: "asc" }] }), true);
+    h += falt("Schätzungen und Rücklagen", raster(posten.filter(z => z.quelle !== "vertraege"), zeilenspalten.filter(c => !["zahlungsweg", "gebucht", "zuletzt", "am", "passt"].includes(c.field)),
+      { gruppen: [["gruppe", "Gruppe"], ["kategorie", "Kategorie"]] }) +
+      a.bauteile.map(t => `<h3>${esc(t.ruecklage)}: Bauteilliste ${euro(t.monatlich_teile)} gegen ${euro(t.monatlich)} im Monat</h3>` +
+        raster(t.teile, [sp.text("Bauteil", "bezeichnung", 360), sp.geld("Kosten", "kosten"), sp.zahl("Jahre", "jahre"), sp.geld("monatlich", "monatlich"), sp.text("Quelle", "quelle", 220)])).join(""));
+    if (i) {
+      const m = Math.max(...Object.keys(a.je_monat).map(Number));
+      const istk = {};
+      for (const mon of Object.values(a.je_monat)) for (const [k, v] of Object.entries(mon)) istk[k] = (istk[k] || 0) + v;
+      const kats = [...new Set([...Object.keys(s.je_kategorie), ...Object.keys(istk)])];
+      h += falt(`Plan gegen Ist je Kategorie (Januar bis ${m}. Monat)`, raster(kats.map(k => {
+        const p = Math.round((s.je_kategorie[k] || 0) * m * 100) / 100, x = Math.round((istk[k] || 0) * 100) / 100;
+        return { kategorie: k, gruppe: gruppe(k), plan: p, ist: x, abweichung: Math.round((x - p) * 100) / 100 };
+      }), [sp.liste("Kategorie", "kategorie"), sp.liste("Gruppe", "gruppe"), sp.geld("Plan", "plan", true, true), sp.geld("Ist", "ist"), sp.geld("Abweichung", "abweichung")],
+        { gruppen: [["gruppe", "Gruppe"]], initialSort: [{ column: "abweichung", dir: "asc" }] }) +
+        `<p class="sub">Plan: Monatswert × Monate. Ist: alle Buchungen der Kategorie, Kredit- und Sparraten voll.</p>`);
+      const bu = a.buchungen.map(x => ({ ...x, monat: x.datum.slice(0, 7), art: x.umbuchung ? "Umbuchung" : x.kategorie ? (x.vertrag ? "Vertrag" : "Regel") : "nicht zugeordnet",
+        zuordnung: x.vertrag || x.regel }));
+      h += falt(`Alle Buchungen (${bu.length}, ${a.nicht_zugeordnet.length} nicht zugeordnet)`, raster(bu, [sp.datum("Datum", "datum"), sp.liste("Monat", "monat"), sp.liste("Konto", "konto"),
+        sp.geld("Betrag", "betrag", true, true), sp.text("Buchung", "text", 280), sp.liste("Gruppe", "gruppe"), sp.liste("Kategorie", "kategorie"), sp.liste("zugeordnet über", "art"),
+        sp.text("Vertrag / Regel", "zuordnung", 200), sp.text("Verwendungszweck", "zweck", 320)],
+        { gruppen: [["monat", "Monat"], ["gruppe", "Gruppe"], ["kategorie", "Kategorie"], ["konto", "Konto"], ["art", "zugeordnet über"]], hoehe: 560, groupStartOpen: false }));
+      h += falt(`Kontoauszüge (${a.konten.length} Konten)`, a.konten.map(k => `<h3>${esc(k.bezeichnung)}${k.saldo_anfang !== undefined ? ` · Saldo ${euro(k.saldo_anfang)} → ${euro(k.saldo_ende)}` : ""}</h3>` +
+        raster(k.auszuege.map(x => ({ ...x, saldo: x.geht_auf ? "geht auf" : "geht nicht auf" })), [sp.text("Auszug", "datei", 320), sp.datum("bis", "bis"), sp.zahl("Buchungen", "buchungen"),
+          sp.geld("Summe", "summe"), sp.geld("alter Saldo", "alter_saldo", false), sp.geld("neuer Saldo", "neuer_saldo", false), sp.liste("Saldo", "saldo")])).join(""));
+    }
+    if (a.freistellung.length) {
+      const f = a.freistellung.reduce((x, y) => x + y.betrag, 0);
+      h += falt(`Freistellungsaufträge (${euro(f)})`, raster(a.freistellung, [sp.text("Institut", "institut", 260), sp.geld("Auftrag", "betrag"), sp.geld("Erträge", "ertraege"), sp.text("Notiz", "notiz", 260)]));
+    }
+    h += falt(`Vermögen (${a.vermoegen.length})`, raster(a.vermoegen.map(v => ({ ...v, alt: +v.stand.slice(0, 4) < jahr ? "älter als das Jahr" : "" })),
+      [sp.text("Posten", "bezeichnung", 280), sp.liste("Art", "typ"), sp.datum("Stand", "stand"), sp.liste("Hinweis", "alt"), sp.geld("Betrag", "betrag", true, true),
+        sp.geld("Veränderung", "veraenderung"), sp.text("Notiz", "notiz", 260)], { gruppen: [["typ", "Art"]] }));
+    if (a.wertpapiere && a.wertpapiere.summen) {
+      const w = a.wertpapiere, ws = w.summen;
+      const steuern = (ws.kapest || 0) + (ws.soli || 0);
+      h += falt(`Wertpapiere ${jahr} (${ws.geschaefte} Geschäfte · Gewinn ${euro(ws.gewinn)} · Steuern ${euro(Math.round(steuern * 100) / 100)})`,
+        `<div class="tsum">
+          <div class="kpi"><span>Käufe</span><b>${euro(ws.kaeufe)}</b></div><div class="kpi"><span>Verkäufe</span><b>${euro(ws.verkaeufe)}</b></div>
+          <div class="kpi"><span>Gewinn/Verlust</span><b>${euro(ws.gewinn)}</b></div><div class="kpi"><span>Erträge netto</span><b>${euro(ws.ertraege)}</b></div>
+          <div class="kpi"><span>KapESt + Soli</span><b>${euro(Math.round(steuern * 100) / 100)}</b></div><div class="kpi"><span>Gebühren</span><b>${euro(ws.gebuehren)}</b></div></div>` +
+        raster(w.geschaefte.map(g => ({ ...g, steuern: (g.kapest || 0) + (g.soli || 0) })),
+          [sp.datum("Datum", "datum"), sp.liste("Art", "art"), sp.text("Wertpapier", "bezeichnung", 240), sp.text("ISIN", "isin", 120), sp.zahl("Stück", "stueck"),
+           sp.geld("Kurswert", "kurswert", false), sp.geld("Gebühren", "gebuehren"), sp.geld("Endbetrag", "endbetrag", true, true), sp.geld("Gewinn", "gewinn"),
+           sp.geld("Gewinn FIFO", "gewinn_fifo", false), sp.geld("Steuern", "steuern"), sp.text("Buchung", "buchung", 160), sp.text("Beleg", "datei", 260)],
+          { gruppen: [["art", "Art"], ["bezeichnung", "Wertpapier"]] }) +
+        `<h3>Bestand am Jahresende (FIFO)</h3>` +
+        raster(w.bestand, [sp.text("Wertpapier", "bezeichnung", 260), sp.text("ISIN", "isin", 130), sp.zahl("Stück", "stueck"), sp.geld("Einstand", "einstand")]) +
+        ((w.steuerbescheinigung || []).length ? `<h3>Gegen die Jahressteuerbescheinigung</h3>` +
+          raster(w.steuerbescheinigung, [sp.text("Wert", "feld", 200), sp.geld("bescheinigt", "bescheinigt", false), sp.geld("aus den Abrechnungen", "berechnet", false),
+            sp.geld("Differenz", "differenz", false), sp.text("Beleg", "datei", 260)]) : "") +
+        (w.depotauszuege.length ? `<p class="sub">Depotauszüge ${jahr}: ${w.depotauszuege.map(x => `${esc(x.stand)} ${euro(x.gesamt)}${x.geprueft ? " ✓" : ""}`).join(" · ")} -- ✓: Bestand je ISIN geprüft</p>` : ""), true);
+    }
+    if (a.abgleich.length) h += falt("Kontoauszüge gegen die Erklärung", raster(a.abgleich, [sp.liste("Kategorie", "kategorie"), sp.text("Abschnitt", "abschnitt", 320),
+      sp.geld("Kontoauszüge", "kontoauszug"), sp.geld("Erklärung", "erklaerung")]));
+    if (a.befunde.length) h += falt(`Befunde (${a.befunde.length})`, `<ul class="knapp">${a.befunde.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`, true);
+    $("p-haushalt").innerHTML = h;
+    diagramme_zeichnen();
+    jahrknoepfe_binden("hh-jahre", haushalt_zeichnen);
+  };
+  haushalt_zeichnen(hh.length ? hh[hh.length - 1][0] : null);
 
   /* receipts of every return */
   h = `<section><h2>Belege</h2></section>`;

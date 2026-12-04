@@ -70,3 +70,47 @@ ausgaben:                     # outside the return: by category, for the evaluat
 
 hinweise:
   - "Bruttolohn, Lohnsteuer und Sozialversicherung sind aus der Abrechnung Oktober hochgerechnet"
+
+# The household beside the return (taxde/haushalt.py): every payment per month, the statement read and
+# classified, wealth and a loan at the end of the year, the exemption orders.
+haushalt:
+  gruppen: {gehalt: einnahmen, miete: wohnen, strom: wohnen, versicherung: wohnen, kredit: mobilitaet,
+            kfz: mobilitaet, bausparen: vermoegensaufbau, lebensmittel: lebenshaltung, spende: spenden}
+  vertraege:
+    - {bezeichnung: "Gehalt Beispiel KG", betrag: 3187.42, zyklus: monatlich, kategorie: gehalt, erkennen: "^Beispiel KG"}
+    - {bezeichnung: "Miete", betrag: -912.00, zyklus: monatlich, kategorie: miete, erkennen: "Hausverwaltung Muster"}
+    - {bezeichnung: "Strom Stadtwerke Musterstadt", betrag: -61.00, zyklus: monatlich, kategorie: strom,
+       erkennen: "Stadtwerke Musterstadt", schwankt: true}
+    - {bezeichnung: "Hausratversicherung", betrag: -83.40, zyklus: jährlich, kategorie: versicherung, erkennen: "Muster Versicherung"}
+    - {bezeichnung: "Bausparvertrag", betrag: -50.00, zyklus: monatlich, kategorie: bausparen, art: sparen,
+       erkennen: "Bausparkasse"}
+    - {bezeichnung: "Autokredit", betrag: -214.73, zyklus: monatlich, kategorie: kredit, kredit: "Autokredit",
+       erkennen: "Autobank"}
+    - {bezeichnung: "Spende Tierschutzverein", betrag: -15.00, zyklus: monatlich, kategorie: spende,
+       erkennen: "Tierschutzverein"}
+    - {bezeichnung: "Fitnessstudio", betrag: -29.90, zyklus: monatlich, kategorie: freizeit, bis: 2026-03,
+       notiz: "gekündigt zum März"}
+  schaetzungen:
+    - {bezeichnung: "Lebensmittel", betrag: -340.00, zyklus: monatlich, kategorie: lebensmittel, grundlage: "Schätzung"}
+  ruecklagen:
+    - {bezeichnung: "Nächstes Auto", wert: 18500, satz: 0.10, kategorie: kfz}
+  kredite:
+    - {bezeichnung: "Autokredit", restschuld: 6420.00, stand: 2026-01-01, rate: 214.73, ende: 2028-07,
+       buchung: 'Tilgung (?P<tilgung>[\d.]+,\d\d) Zinsen (?P<zinsen>[\d.]+,\d\d)'}
+  vermoegen:
+    - {bezeichnung: "Tagesgeld", typ: konto, stand: 2026-03-31, betrag: 4310.55, anfang: 3765.20}
+    - {bezeichnung: "Auto", typ: fahrzeug, stand: 2026-01-01, betrag: 9400.00}
+  freistellungsauftraege:
+    - {institut: "Musterbank", betrag: 600.00, ertraege: 41.37}
+    - {institut: "Tagesgeldbank", betrag: 400.00, ertraege: 77.12}
+  konten:                     # the statement of January to March, as the bank exports it
+    - bezeichnung: Girokonto
+      typ: konto
+      belege: ["kontoauszug-2026-girokonto.csv"]
+      csv: {datum: Buchungstag, betrag: Betrag, text: [Empfänger, Buchungstext], zweck: Verwendungszweck,
+            saldo: Saldo, trennzeichen: ";"}
+  regeln:
+    - {muster: "Übertrag Tagesgeld", umbuchung: true}
+    - {muster: "Supermarkt", kategorie: lebensmittel}
+  abgleich:                   # the donations of the statement against those of the return
+    - {kategorie: spende, abschnitt: "Sonderausgaben: Spenden und Mitgliedsbeiträge"}

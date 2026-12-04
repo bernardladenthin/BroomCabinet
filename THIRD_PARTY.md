@@ -35,3 +35,14 @@ ignore or approve a FOSSA issue. No confirmed FOSSA issue ID is associated with 
 See [the workspace policy](https://github.com/bernardladenthin/workspace/blob/main/policies/dependency-license-review.md).
 No public FOSSA project was confirmed for BroomCabinet. No approval of its independent
 Java/Python dependencies or of its reference materials is implied by the shared policy.
+
+## PyTaxDE: Apache ECharts and Tabulator in the viewer
+
+| Field | Recorded assessment |
+|---|---|
+| Files | `Python/PyTaxDE/taxde/echarts.min.js` (unchanged `dist/echarts.min.js` of the npm package `echarts` 5.6.0) |
+| Licence | Apache-2.0, with parts of d3.js under BSD-3-Clause (both texts in `LICENSES/`; the ECharts NOTICE is reproduced in `taxde/echarts.min.js.license`) |
+| Integrity | SHA-256 `bf4a223524e40b77c304bec67e1222cf551f14880cf42c69dc046558e11c07b1`, equal to the jsDelivr listing of the package's files when it was taken (2026-12-03) |
+| Use | Loaded by `taxde/viewer.html` from beside it and served by `pytaxde.py --anzeigen`; nothing is fetched from outside at run time |
+| Privacy test | Not searched by `privacy_test.py` (third-party, minified), listed there by name |
+| Tables | `taxde/tabulator.min.js` and `taxde/tabulator.min.css` (unchanged `dist/` files of the npm package `tabulator-tables` 6.3.1), MIT (`LICENSES/MIT.txt`); SHA-256 `e952272c3b2afa4ebb60cef5db8cbe9cbaabaa52b50c3cd3d22993ca5215a6ff` and `a46d8051944c745cae8a7976b4fb9d93d894d20876a4521cc4f6f035cfef52ea`, equal to the jsDelivr listing (2026-12-03) |

@@ -53,7 +53,14 @@ def als_dict(e, quelle: str = "") -> dict:
         # beside the return (both empty, and so no difference, for a return that uses neither)
         "nicht_angesetzt": list(e.nicht_angesetzt),
         "ausgaben": _ausgaben(e),
+        # the household (`haushalt:`), its key figures only -- only where a return has one
+        **({"haushalt": _haushalt(e)} if getattr(e, "haushalt", None) else {}),
     }
+
+
+def _haushalt(e) -> dict:
+    from .haushalt import summen
+    return summen(e.haushalt)
 
 
 def _ausgaben(e) -> dict:

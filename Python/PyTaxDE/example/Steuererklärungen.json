@@ -1757,7 +1757,10 @@
           "Ausgaben (haushalt): Staubsauger – Preis fehlt"
         ],
         "hinweise": [
-          "Bruttolohn, Lohnsteuer und Sozialversicherung sind aus der Abrechnung Oktober hochgerechnet"
+          "Bruttolohn, Lohnsteuer und Sozialversicherung sind aus der Abrechnung Oktober hochgerechnet",
+          "Haushalt: Kontoauszüge: 1 von 25 Buchungen nicht zugeordnet (-4,50 €) -- Regel oder Vertrag mit erkennen: ergänzen",
+          "Haushalt: Kapitalerträge 118,49 € laut Freistellungsaufträgen, aber kein `kapitalertraege:` in der Erklärung (Anlage KAP nur nötig, wenn Steuer einbehalten wurde oder zu erstatten ist)",
+          "Haushalt: Abgleich spende: laut Kontoauszügen 45,00 €, in der Erklärung (Sonderausgaben: Spenden und Mitgliedsbeiträge) 180,00 €"
         ],
         "nicht_angesetzt": [
           "Anlage N: Arbeitsmittel: Headset (79,90 €) – privat genutzt"
@@ -1766,6 +1769,45 @@
           "freizeit": 89,
           "geschenke": 45.5,
           "unterhaltung": 149.88
+        },
+        "haushalt": {
+          "einnahmen": 3187.42,
+          "ausgaben": -1008.25,
+          "vermoegensaufbau": -251.43,
+          "fest": 1927.74,
+          "schaetzungen": -494.17,
+          "bilanz": 1433.57,
+          "vertraege": 7,
+          "ruhend": 1,
+          "je_kategorie": {
+            "bausparen": -50,
+            "gehalt": 3187.42,
+            "kfz": -154.17,
+            "kredit": -214.73,
+            "lebensmittel": -340,
+            "miete": -912,
+            "spende": -15,
+            "strom": -61,
+            "versicherung": -6.95
+          },
+          "vermoegen": {
+            "aktiva": 19794.46,
+            "schulden": -5822.47,
+            "netto": 13971.99
+          },
+          "freistellung": 1000,
+          "ist": {
+            "buchungen": 25,
+            "einnahmen": 9562.26,
+            "ausgaben": -3430.5,
+            "vermoegensaufbau": -747.53,
+            "umbuchungen": -500,
+            "nicht_zugeordnet": -4.5,
+            "anzahl_nicht_zugeordnet": 1,
+            "ersparnis": 6131.76,
+            "konten_veraenderung": 4879.73,
+            "bis": "2026-03-28"
+          }
         },
         "posten": {
           "Anlage N: Arbeitsmittel": {
@@ -2046,7 +2088,16 @@
             "posten": []
           }
         ],
-        "belege": [],
+        "belege": [
+          {
+            "stelle": "Girokonto",
+            "angabe": "kontoauszug-2026-girokonto.csv",
+            "gefunden": true,
+            "dateien": [
+              "kontoauszug-2026-girokonto.csv"
+            ]
+          }
+        ],
         "cluster": [
           {
             "cluster": "werbungskosten",
@@ -2193,7 +2244,798 @@
             "summe": 149.88,
             "anzahl": 1
           }
-        ]
+        ],
+        "haushalt": {
+          "stand": "2026-12",
+          "summen": {
+            "einnahmen": 3187.42,
+            "ausgaben": -1008.25,
+            "vermoegensaufbau": -251.43,
+            "fest": 1927.74,
+            "schaetzungen": -494.17,
+            "bilanz": 1433.57,
+            "vertraege": 7,
+            "ruhend": 1,
+            "je_kategorie": {
+              "bausparen": -50,
+              "gehalt": 3187.42,
+              "kfz": -154.17,
+              "kredit": -214.73,
+              "lebensmittel": -340,
+              "miete": -912,
+              "spende": -15,
+              "strom": -61,
+              "versicherung": -6.95
+            },
+            "vermoegen": {
+              "aktiva": 19794.46,
+              "schulden": -5822.47,
+              "netto": 13971.99
+            },
+            "freistellung": 1000,
+            "ist": {
+              "buchungen": 25,
+              "einnahmen": 9562.26,
+              "ausgaben": -3430.5,
+              "vermoegensaufbau": -747.53,
+              "umbuchungen": -500,
+              "nicht_zugeordnet": -4.5,
+              "anzahl_nicht_zugeordnet": 1,
+              "ersparnis": 6131.76,
+              "konten_veraenderung": 4879.73,
+              "bis": "2026-03-28"
+            }
+          },
+          "gruppen": {
+            "gehalt": "einnahmen",
+            "miete": "wohnen",
+            "strom": "wohnen",
+            "versicherung": "wohnen",
+            "kredit": "mobilitaet",
+            "kfz": "mobilitaet",
+            "bausparen": "vermoegensaufbau",
+            "lebensmittel": "lebenshaltung",
+            "spende": "spenden"
+          },
+          "zeilen": [
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Gehalt Beispiel KG",
+              "kategorie": "gehalt",
+              "gruppe": "einnahmen",
+              "betrag": 3187.42,
+              "zyklus": 1,
+              "monatlich": 3187.42,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": 3187.42,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "",
+              "von": "",
+              "bis": "",
+              "ist": {
+                "anzahl": 3,
+                "summe": 9562.26,
+                "letzte": 3187.42,
+                "letztes_datum": "2026-03-28"
+              }
+            },
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Miete",
+              "kategorie": "miete",
+              "gruppe": "wohnen",
+              "betrag": -912,
+              "zyklus": 1,
+              "monatlich": -912,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -912,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "",
+              "von": "",
+              "bis": "",
+              "ist": {
+                "anzahl": 3,
+                "summe": -2736,
+                "letzte": -912,
+                "letztes_datum": "2026-03-02"
+              }
+            },
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Strom Stadtwerke Musterstadt",
+              "kategorie": "strom",
+              "gruppe": "wohnen",
+              "betrag": -61,
+              "zyklus": 1,
+              "monatlich": -61,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -61,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "",
+              "von": "",
+              "bis": "",
+              "ist": {
+                "anzahl": 3,
+                "summe": -180,
+                "letzte": -61,
+                "letztes_datum": "2026-03-06"
+              }
+            },
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Hausratversicherung",
+              "kategorie": "versicherung",
+              "gruppe": "wohnen",
+              "betrag": -83.4,
+              "zyklus": 12,
+              "monatlich": -6.95,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -6.95,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "",
+              "von": "",
+              "bis": "",
+              "ist": {
+                "anzahl": 1,
+                "summe": -83.4,
+                "letzte": -83.4,
+                "letztes_datum": "2026-01-20"
+              }
+            },
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Bausparvertrag",
+              "kategorie": "bausparen",
+              "gruppe": "vermoegensaufbau",
+              "betrag": -50,
+              "zyklus": 1,
+              "monatlich": -50,
+              "art": "sparen",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -50,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "",
+              "von": "",
+              "bis": "",
+              "ist": {
+                "anzahl": 3,
+                "summe": -150,
+                "letzte": -50,
+                "letztes_datum": "2026-03-15"
+              }
+            },
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Autokredit",
+              "kategorie": "kredit",
+              "gruppe": "mobilitaet",
+              "betrag": -214.73,
+              "zyklus": 1,
+              "monatlich": -214.73,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": -201.43,
+              "monatlich_exakt": -214.73,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "",
+              "von": "",
+              "bis": "",
+              "ist": {
+                "anzahl": 3,
+                "summe": -644.19,
+                "letzte": -214.73,
+                "letztes_datum": "2026-03-05"
+              }
+            },
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Spende Tierschutzverein",
+              "kategorie": "spende",
+              "gruppe": "spenden",
+              "betrag": -15,
+              "zyklus": 1,
+              "monatlich": -15,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -15,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "",
+              "von": "",
+              "bis": "",
+              "ist": {
+                "anzahl": 3,
+                "summe": -45,
+                "letzte": -15,
+                "letztes_datum": "2026-03-12"
+              }
+            },
+            {
+              "quelle": "vertraege",
+              "bezeichnung": "Fitnessstudio",
+              "kategorie": "freizeit",
+              "gruppe": "freizeit",
+              "betrag": -29.9,
+              "zyklus": 1,
+              "monatlich": -29.9,
+              "art": "",
+              "aktiv": false,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -29.9,
+              "zahlungsweg": "",
+              "notiz": "gekündigt zum März",
+              "grundlage": "",
+              "von": "",
+              "bis": "2026-03",
+              "ist": null
+            },
+            {
+              "quelle": "schaetzungen",
+              "bezeichnung": "Lebensmittel",
+              "kategorie": "lebensmittel",
+              "gruppe": "lebenshaltung",
+              "betrag": -340,
+              "zyklus": 1,
+              "monatlich": -340,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -340,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "Schätzung",
+              "von": "",
+              "bis": "",
+              "ist": null
+            },
+            {
+              "quelle": "ruecklagen",
+              "bezeichnung": "Nächstes Auto",
+              "kategorie": "kfz",
+              "gruppe": "mobilitaet",
+              "betrag": -1850,
+              "zyklus": 12,
+              "monatlich": -154.17,
+              "art": "",
+              "aktiv": true,
+              "tilgung_monatlich": 0,
+              "monatlich_exakt": -154.166667,
+              "zahlungsweg": "",
+              "notiz": "",
+              "grundlage": "18.500,00 € × 10.0 % im Jahr",
+              "von": "",
+              "bis": "",
+              "ist": null
+            }
+          ],
+          "bauteile": [],
+          "vermoegen": [
+            {
+              "bezeichnung": "Tagesgeld",
+              "typ": "konto",
+              "stand": "2026-03-31",
+              "betrag": 4310.55,
+              "notiz": "",
+              "belege": [],
+              "anfang": 3765.2,
+              "veraenderung": 545.35
+            },
+            {
+              "bezeichnung": "Auto",
+              "typ": "fahrzeug",
+              "stand": "2026-01-01",
+              "betrag": 9400,
+              "notiz": "",
+              "belege": []
+            },
+            {
+              "bezeichnung": "Girokonto",
+              "typ": "konto",
+              "stand": "2026-03-28",
+              "betrag": 6083.91,
+              "notiz": "laut letztem Kontoauszug",
+              "belege": [],
+              "anfang": 1204.18,
+              "veraenderung": 4879.73
+            }
+          ],
+          "kredite": [
+            {
+              "bezeichnung": "Autokredit",
+              "restschuld": 6420,
+              "stand": "2026-01-01",
+              "rate": 214.73,
+              "ende_vertrag": "2028-07",
+              "notiz": "",
+              "sondertilgungen": [],
+              "belege": [],
+              "ist": [
+                {
+                  "datum": "2026-01-05",
+                  "zinsen": 16.05,
+                  "tilgung": 198.68
+                },
+                {
+                  "datum": "2026-02-05",
+                  "zinsen": 15.55,
+                  "tilgung": 199.18
+                },
+                {
+                  "datum": "2026-03-05",
+                  "zinsen": 15.06,
+                  "tilgung": 199.67
+                }
+              ],
+              "restschuld_aktuell": 5822.47,
+              "stand_aktuell": "2026-03-05",
+              "restschuld_anfang": 6420,
+              "zinssatz_herkunft": "aus der letzten Buchung",
+              "zinssatz": 0.03001,
+              "ende_rechnung": "2028-08",
+              "jahr": {
+                "zinsen": 159.59,
+                "tilgung": 2417.17,
+                "sondertilgung": 0,
+                "monate": 12,
+                "davon_gebucht": 3
+              },
+              "restschuld_jahresende": 4002.83,
+              "verlauf": [
+                {
+                  "jahr": 2026,
+                  "restschuld": 4002.83
+                },
+                {
+                  "jahr": 2027,
+                  "restschuld": 1512.13
+                },
+                {
+                  "jahr": 2028,
+                  "restschuld": 0
+                }
+              ],
+              "zinsen_bis_ende": 214.39
+            }
+          ],
+          "freistellung": [
+            {
+              "institut": "Musterbank",
+              "betrag": 600,
+              "notiz": "",
+              "ertraege": 41.37
+            },
+            {
+              "institut": "Tagesgeldbank",
+              "betrag": 400,
+              "notiz": "",
+              "ertraege": 77.12
+            }
+          ],
+          "konten": [
+            {
+              "bezeichnung": "Girokonto",
+              "typ": "konto",
+              "dateien": 1,
+              "auszuege": [
+                {
+                  "datei": "kontoauszug-2026-girokonto.csv",
+                  "buchungen": 25,
+                  "summe": 4879.73,
+                  "neuer_saldo": 6083.91,
+                  "geht_auf": true,
+                  "bis": "2026-03-28"
+                }
+              ],
+              "saldo_anfang": 1204.18,
+              "saldo_ende": 6083.91,
+              "buchungen_im_jahr": 25,
+              "bis": "2026-03-28"
+            }
+          ],
+          "je_monat": {
+            "01": {
+              "bausparen": -50,
+              "gehalt": 3187.42,
+              "kredit": -214.73,
+              "lebensmittel": -84.37,
+              "miete": -912,
+              "spende": -15,
+              "strom": -58,
+              "versicherung": -83.4
+            },
+            "02": {
+              "(nicht zugeordnet)": -4.5,
+              "bausparen": -50,
+              "gehalt": 3187.42,
+              "kredit": -214.73,
+              "lebensmittel": -158.97,
+              "miete": -912,
+              "spende": -15,
+              "strom": -61
+            },
+            "03": {
+              "bausparen": -50,
+              "gehalt": 3187.42,
+              "kredit": -214.73,
+              "lebensmittel": -96.1,
+              "miete": -912,
+              "spende": -15,
+              "strom": -61
+            }
+          },
+          "nicht_zugeordnet": [
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-21",
+              "betrag": -4.5,
+              "text": "Kiosk am Markt / Kartenzahlung",
+              "zweck": "",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "",
+              "vertrag": "",
+              "regel": "",
+              "umbuchung": false
+            }
+          ],
+          "buchungen": [
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-02",
+              "betrag": -912,
+              "text": "Hausverwaltung Muster / Dauerauftrag",
+              "zweck": "Miete 01/2026",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "miete",
+              "vertrag": "Miete",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "wohnen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-05",
+              "betrag": -214.73,
+              "text": "Autobank Beispiel / Lastschrift",
+              "zweck": "Rate 01/2026 Tilgung 198,68 Zinsen 16,05",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "kredit",
+              "vertrag": "Autokredit",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "mobilitaet"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-06",
+              "betrag": -58,
+              "text": "Stadtwerke Musterstadt / Lastschrift",
+              "zweck": "Abschlag Strom",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "strom",
+              "vertrag": "Strom Stadtwerke Musterstadt",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "wohnen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-08",
+              "betrag": -84.37,
+              "text": "Supermarkt Nord / Kartenzahlung",
+              "zweck": "",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "lebensmittel",
+              "vertrag": "",
+              "regel": "Supermarkt",
+              "umbuchung": false,
+              "gruppe": "lebenshaltung"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-12",
+              "betrag": -15,
+              "text": "Tierschutzverein Musterstadt / Dauerauftrag",
+              "zweck": "Spende",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "spende",
+              "vertrag": "Spende Tierschutzverein",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "spenden"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-15",
+              "betrag": -50,
+              "text": "Bausparkasse Beispiel / Lastschrift",
+              "zweck": "Sparrate",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "bausparen",
+              "vertrag": "Bausparvertrag",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "vermoegensaufbau"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-20",
+              "betrag": -83.4,
+              "text": "Muster Versicherung / Lastschrift",
+              "zweck": "Hausrat 2026",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "versicherung",
+              "vertrag": "Hausratversicherung",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "wohnen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-27",
+              "betrag": -500,
+              "text": "Erika Musterfrau / Übertrag Tagesgeld",
+              "zweck": "",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "",
+              "vertrag": "",
+              "regel": "Übertrag Tagesgeld",
+              "umbuchung": true,
+              "gruppe": ""
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-01-28",
+              "betrag": 3187.42,
+              "text": "Beispiel KG / Gehalt",
+              "zweck": "Gehalt 01/2026",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "gehalt",
+              "vertrag": "Gehalt Beispiel KG",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "einnahmen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-02",
+              "betrag": -912,
+              "text": "Hausverwaltung Muster / Dauerauftrag",
+              "zweck": "Miete 02/2026",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "miete",
+              "vertrag": "Miete",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "wohnen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-05",
+              "betrag": -214.73,
+              "text": "Autobank Beispiel / Lastschrift",
+              "zweck": "Rate 02/2026 Tilgung 199,18 Zinsen 15,55",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "kredit",
+              "vertrag": "Autokredit",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "mobilitaet"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-06",
+              "betrag": -61,
+              "text": "Stadtwerke Musterstadt / Lastschrift",
+              "zweck": "Abschlag Strom",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "strom",
+              "vertrag": "Strom Stadtwerke Musterstadt",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "wohnen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-08",
+              "betrag": -121.05,
+              "text": "Supermarkt Nord / Kartenzahlung",
+              "zweck": "",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "lebensmittel",
+              "vertrag": "",
+              "regel": "Supermarkt",
+              "umbuchung": false,
+              "gruppe": "lebenshaltung"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-09",
+              "betrag": -37.92,
+              "text": "Supermarkt Nord / Kartenzahlung",
+              "zweck": "",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "lebensmittel",
+              "vertrag": "",
+              "regel": "Supermarkt",
+              "umbuchung": false,
+              "gruppe": "lebenshaltung"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-12",
+              "betrag": -15,
+              "text": "Tierschutzverein Musterstadt / Dauerauftrag",
+              "zweck": "Spende",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "spende",
+              "vertrag": "Spende Tierschutzverein",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "spenden"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-15",
+              "betrag": -50,
+              "text": "Bausparkasse Beispiel / Lastschrift",
+              "zweck": "Sparrate",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "bausparen",
+              "vertrag": "Bausparvertrag",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "vermoegensaufbau"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-21",
+              "betrag": -4.5,
+              "text": "Kiosk am Markt / Kartenzahlung",
+              "zweck": "",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "",
+              "vertrag": "",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": ""
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-02-28",
+              "betrag": 3187.42,
+              "text": "Beispiel KG / Gehalt",
+              "zweck": "Gehalt 02/2026",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "gehalt",
+              "vertrag": "Gehalt Beispiel KG",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "einnahmen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-03-02",
+              "betrag": -912,
+              "text": "Hausverwaltung Muster / Dauerauftrag",
+              "zweck": "Miete 03/2026",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "miete",
+              "vertrag": "Miete",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "wohnen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-03-05",
+              "betrag": -214.73,
+              "text": "Autobank Beispiel / Lastschrift",
+              "zweck": "Rate 03/2026 Tilgung 199,67 Zinsen 15,06",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "kredit",
+              "vertrag": "Autokredit",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "mobilitaet"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-03-06",
+              "betrag": -61,
+              "text": "Stadtwerke Musterstadt / Lastschrift",
+              "zweck": "Abschlag Strom",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "strom",
+              "vertrag": "Strom Stadtwerke Musterstadt",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "wohnen"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-03-08",
+              "betrag": -96.1,
+              "text": "Supermarkt Nord / Kartenzahlung",
+              "zweck": "",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "lebensmittel",
+              "vertrag": "",
+              "regel": "Supermarkt",
+              "umbuchung": false,
+              "gruppe": "lebenshaltung"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-03-12",
+              "betrag": -15,
+              "text": "Tierschutzverein Musterstadt / Dauerauftrag",
+              "zweck": "Spende",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "spende",
+              "vertrag": "Spende Tierschutzverein",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "spenden"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-03-15",
+              "betrag": -50,
+              "text": "Bausparkasse Beispiel / Lastschrift",
+              "zweck": "Sparrate",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "bausparen",
+              "vertrag": "Bausparvertrag",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "vermoegensaufbau"
+            },
+            {
+              "konto": "Girokonto",
+              "datum": "2026-03-28",
+              "betrag": 3187.42,
+              "text": "Beispiel KG / Gehalt",
+              "zweck": "Gehalt 03/2026",
+              "datei": "kontoauszug-2026-girokonto.csv",
+              "kategorie": "gehalt",
+              "vertrag": "Gehalt Beispiel KG",
+              "regel": "",
+              "umbuchung": false,
+              "gruppe": "einnahmen"
+            }
+          ],
+          "umbuchungen": -500,
+          "abgleich": [
+            {
+              "kategorie": "spende",
+              "abschnitt": "Sonderausgaben: Spenden und Mitgliedsbeiträge",
+              "kontoauszug": 45,
+              "erklaerung": 180
+            }
+          ],
+          "wertpapiere": {},
+          "befunde": [
+            "Kontoauszüge: 1 von 25 Buchungen nicht zugeordnet (-4,50 €) -- Regel oder Vertrag mit erkennen: ergänzen",
+            "Kapitalerträge 118,49 € laut Freistellungsaufträgen, aber kein `kapitalertraege:` in der Erklärung (Anlage KAP nur nötig, wenn Steuer einbehalten wurde oder zu erstatten ist)",
+            "Abgleich spende: laut Kontoauszügen 45,00 €, in der Erklärung (Sonderausgaben: Spenden und Mitgliedsbeiträge) 180,00 €"
+          ]
+        }
       }
     }
   },

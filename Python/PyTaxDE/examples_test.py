@@ -14,6 +14,7 @@ the same way, to the euro -- that test stays with its owner, because its numbers
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from decimal import Decimal as D
@@ -162,6 +163,27 @@ class LaufendesJahr2026(unittest.TestCase):
         self.assertEqual(len(s.fehlt), 2)
         self.assertEqual(s.schritte, [])
         self.assertTrue(any(h.startswith("Homeoffice") for h in s.hebel))   # the levers that need no income
+
+    def test_household_beside_the_return(self):
+        """The plan per month and the statement of January to March, worked out by hand."""
+        from taxde.haushalt import summen
+        h = self.e.haushalt
+        s = summen(h)
+        # 3187.42 − 912 − 61 − 83.40 / 12 − 50 − 214.73 − 15; the gym ended in March
+        self.assertEqual((s["einnahmen"], s["fest"], s["vertraege"], s["ruhend"]), (D("3187.42"), D("1927.74"), 7, 1))
+        self.assertEqual(s["schaetzungen"], D("-494.17"))                     # 340 + 18500 × 10 % / 12
+        self.assertEqual(s["bilanz"], D("1433.57"))
+        i = s["ist"]
+        self.assertEqual((i["buchungen"], i["anzahl_nicht_zugeordnet"], i["nicht_zugeordnet"]), (25, 1, D("-4.50")))
+        self.assertEqual(i["vermoegensaufbau"], D("-747.53"))                 # 3 × 50 saved + 597.53 repaid
+        self.assertEqual(i["ersparnis"], D("6131.76"))                        # 3 × 3187.42 − 3430.50 spent
+        self.assertEqual(h.konten[0]["saldo_ende"], D("6083.91"))
+        self.assertTrue(h.konten[0]["auszuege"][0]["geht_auf"])
+        k = h.kredite[0]
+        self.assertEqual((k["restschuld_aktuell"], k["zinssatz"], k["ende_rechnung"]), (D("5822.47"), D("0.03001"), "2028-08"))
+        self.assertEqual(s["vermoegen"]["netto"], D("13971.99"))             # 4310.55 + 9400 + 6083.91 − 5822.47
+        self.assertIn("Haushalt: Abgleich spende: laut Kontoauszügen 45,00 €, in der Erklärung "
+                      "(Sonderausgaben: Spenden und Mitgliedsbeiträge) 180,00 €", self.e.hinweise)
 
 
 class Kommandozeile(unittest.TestCase):
@@ -343,6 +365,10 @@ class Anzeige(unittest.TestCase):
             self.assertEqual(len(d["erklaerungen"]), 3)
             erster = sorted(d["links"].items())[0]
             self.assertEqual(hole(erster[1])[0], 200)                          # a YAML of the folder
+            code, js = hole("echarts.min.js")                                  # the libraries beside the viewer
+            self.assertEqual(code, 200)
+            self.assertIn(b"Apache Software Foundation", js[:400])
+            self.assertEqual([hole(n)[0] for n in ("tabulator.min.js", "tabulator.min.css")], [200, 200])
             for pfad in ("datei/999", "datei/..%2Fpytaxde.py", "pytaxde.py", "taxde/viewer.html"):
                 with self.subTest(pfad):
                     self.assertEqual(hole(pfad)[0], 404)
@@ -350,9 +376,13 @@ class Anzeige(unittest.TestCase):
             s.shutdown()
             s.server_close()
 
-    def test_viewer_is_one_file_without_anything_from_outside(self):
+    def test_viewer_loads_nothing_from_outside(self):
         html = (Path(gesamt.__file__).with_name("viewer.html")).read_text(encoding="utf-8")
-        self.assertNotRegex(html, r"(?i)(src|href)\s*=\s*[\"']https?:")      # works offline, loads nothing else
+        self.assertNotRegex(html, r"(?i)(src|href)\s*=\s*[\"']https?:")      # works offline
+        self.assertEqual(re.findall(r'<script[^>]*src="([^"]+)"', html), ["echarts.min.js", "tabulator.min.js"])
+        self.assertEqual(re.findall(r'<link[^>]*href="([^"]+)"', html), ["tabulator.min.css"])     # only its libraries
+        for n in ("echarts.min.js", "tabulator.min.js", "tabulator.min.css"):
+            self.assertTrue(Path(gesamt.__file__).with_name(n).exists(), n)
 
 
 class ErgebnisJson(unittest.TestCase):

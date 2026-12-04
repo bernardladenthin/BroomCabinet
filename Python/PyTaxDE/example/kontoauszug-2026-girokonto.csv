@@ -1,0 +1,26 @@
+Buchungstag;Empfänger;Buchungstext;Verwendungszweck;Betrag;Saldo
+02.01.2026;Hausverwaltung Muster;Dauerauftrag;Miete 01/2026;-912,00;292,18
+05.01.2026;Autobank Beispiel;Lastschrift;Rate 01/2026 Tilgung 198,68 Zinsen 16,05;-214,73;77,45
+06.01.2026;Stadtwerke Musterstadt;Lastschrift;Abschlag Strom;-58,00;19,45
+08.01.2026;Supermarkt Nord;Kartenzahlung;;-84,37;-64,92
+12.01.2026;Tierschutzverein Musterstadt;Dauerauftrag;Spende;-15,00;-79,92
+15.01.2026;Bausparkasse Beispiel;Lastschrift;Sparrate;-50,00;-129,92
+20.01.2026;Muster Versicherung;Lastschrift;Hausrat 2026;-83,40;-213,32
+27.01.2026;Erika Musterfrau;Übertrag Tagesgeld;;-500,00;-713,32
+28.01.2026;Beispiel KG;Gehalt;Gehalt 01/2026;3.187,42;2.474,10
+02.02.2026;Hausverwaltung Muster;Dauerauftrag;Miete 02/2026;-912,00;1.562,10
+05.02.2026;Autobank Beispiel;Lastschrift;Rate 02/2026 Tilgung 199,18 Zinsen 15,55;-214,73;1.347,37
+06.02.2026;Stadtwerke Musterstadt;Lastschrift;Abschlag Strom;-61,00;1.286,37
+08.02.2026;Supermarkt Nord;Kartenzahlung;;-121,05;1.165,32
+09.02.2026;Supermarkt Nord;Kartenzahlung;;-37,92;1.127,40
+12.02.2026;Tierschutzverein Musterstadt;Dauerauftrag;Spende;-15,00;1.112,40
+15.02.2026;Bausparkasse Beispiel;Lastschrift;Sparrate;-50,00;1.062,40
+21.02.2026;Kiosk am Markt;Kartenzahlung;;-4,50;1.057,90
+28.02.2026;Beispiel KG;Gehalt;Gehalt 02/2026;3.187,42;4.245,32
+02.03.2026;Hausverwaltung Muster;Dauerauftrag;Miete 03/2026;-912,00;3.333,32
+05.03.2026;Autobank Beispiel;Lastschrift;Rate 03/2026 Tilgung 199,67 Zinsen 15,06;-214,73;3.118,59
+06.03.2026;Stadtwerke Musterstadt;Lastschrift;Abschlag Strom;-61,00;3.057,59
+08.03.2026;Supermarkt Nord;Kartenzahlung;;-96,10;2.961,49
+12.03.2026;Tierschutzverein Musterstadt;Dauerauftrag;Spende;-15,00;2.946,49
+15.03.2026;Bausparkasse Beispiel;Lastschrift;Sparrate;-50,00;2.896,49
+28.03.2026;Beispiel KG;Gehalt;Gehalt 03/2026;3.187,42;6.083,91

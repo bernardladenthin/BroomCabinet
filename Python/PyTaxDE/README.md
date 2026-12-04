@@ -252,8 +252,12 @@ unchanged file.
 
 ## The viewer: every year, every item, every cap
 
-`taxde/viewer.html` is one page without any library or anything loaded from outside. It shows a
-`Steuererklärungen.json`:
+`taxde/viewer.html` is one page that loads nothing from outside: its charts are drawn by
+[Apache ECharts](https://echarts.apache.org/) 5.6.0 (`taxde/echarts.min.js`, Apache-2.0 with parts of d3.js
+under BSD-3-Clause), its larger tables -- sortable, a filter under every column head, grouped with a sum per
+group, exported as CSV -- by [Tabulator](https://tabulator.info/) 6.3.1 (`taxde/tabulator.min.js` and `.css`,
+MIT). Both are kept unchanged beside the page; licence, source and checksum in their `.license` files. It
+shows a `Steuererklärungen.json`:
 
 - **Überblick**: income, taxable income and tax over the years, the refund of every year, the average
   and the marginal tax rate;
@@ -263,9 +267,14 @@ unchanged file.
   as a bar against **that year's cap as a red line** (dashed where it is a threshold from which the
   cost counts), so it shows what is used up and what is not;
 - **Erklärungen**: every return to unfold, down to each item with its calculation and its receipts;
-- **Posten**: every item of every year, searchable; **Belege**: every receipt and its files.
+- **Posten**: every item of every year, searchable; **Belege**: every receipt and its files;
+- **Haushalt**: per year (a button each) the household block below -- spending and wealth building per
+  month as rings beside a ranked list, the debits of the statements by group, month by month, wealth and
+  debts by kind, every loan's balance to its end, then the contracts with their bookings, plan against
+  actual per category, the statements with their balances, the exemption orders and the findings;
+- **Kategorien**: per year (a button each) how its money splits by `kategorie`, every category to unfold.
 
-Two ways to open it, and the page is never copied:
+Two ways to open it, and the page is never copied (the chart library is served beside it):
 
 - `python pytaxde.py <folder> --anzeigen` serves it on 127.0.0.1 (nobody else can reach it) with the
   data computed from the YAML files on every reload -- nothing is written -- and the receipts as links;
@@ -276,6 +285,79 @@ Two ways to open it, and the page is never copied:
 An item that belongs to another cluster than its section's -- a home-office allowance filed among the
 further expenses, as it had to be until 2022 -- says so with `kategorie: homeoffice`. Any other `kategorie`
 is a free label for the tab "Kategorien": every year's money by category, in the return or beside it.
+
+## The household beside the return
+
+A block `haushalt:` in the same YAML file keeps the year's whole household next to its return, so one
+file is the truth for the year and the two can be checked against each other (`taxde/haushalt.py`,
+`taxde/kontoauszug.py`; the 2026 example shows every part):
+
+```yaml
+haushalt:
+  vertraege:                     # recurring payments: income positive, spending negative
+    - {bezeichnung: Miete, betrag: -912.00, zyklus: monatlich, kategorie: miete, erkennen: "Hausverwaltung"}
+    - {bezeichnung: Bausparvertrag, betrag: -50, kategorie: bausparen, art: sparen, erkennen: "Bausparkasse"}
+    - {bezeichnung: Autokredit, betrag: -214.73, kategorie: kredit, kredit: Autokredit, erkennen: "Autobank"}
+  schaetzungen:                  # where there is no contract, with where the figure comes from
+    - {bezeichnung: Lebensmittel, betrag: -340, kategorie: lebensmittel, grundlage: "Schätzung"}
+  ruecklagen:                    # value × yearly rate, optionally checked against a list of parts
+    - {bezeichnung: Nächstes Auto, wert: 18500, satz: 0.10, kategorie: kfz}
+  kredite:                       # balance, rate, interest -- read from the rate's bookings if they name it
+    - {bezeichnung: Autokredit, restschuld: 6420, stand: 2026-01-01, rate: 214.73, ende: 2028-07,
+       buchung: 'Tilgung (?P<tilgung>[\d.]+,\d\d) Zinsen (?P<zinsen>[\d.]+,\d\d)'}
+  vermoegen:                     # what is owned and owed, each with its own date
+    - {bezeichnung: Tagesgeld, typ: konto, stand: 2026-03-31, betrag: 4310.55}
+  vorjahr: "Steuererklärung 2025.yaml"   # what is not valued again this year comes from there (kept once)
+  freistellungsauftraege:
+    - {institut: Musterbank, betrag: 600, ertraege: 41.37}
+  konten:                        # statements to read: any bank, as PDF (a pattern per line) or CSV (columns)
+    - bezeichnung: Girokonto
+      typ: konto
+      belege: ["kontoauszug-2026-girokonto.csv"]
+      csv: {datum: Buchungstag, betrag: Betrag, text: [Empfänger, Buchungstext], saldo: Saldo, trennzeichen: ";"}
+  regeln:                        # bookings no contract recognises; transfers between own accounts first
+    - {muster: "Übertrag Tagesgeld", umbuchung: true}
+    - {muster: "Supermarkt", kategorie: lebensmittel}
+  abgleich:                      # a category of the statements against a section of the return
+    - {kategorie: spende, abschnitt: "Sonderausgaben: Spenden und Mitgliedsbeiträge"}
+```
+
+What comes out, per month (amount ÷ months per payment, exact until the sums): income, spending,
+wealth building (saving plans and the repayment part of a loan's rate), the balance of the fixed payments
+and the balance with estimates and reserves; from the statements the actual year: income, spending,
+wealth building, transfers between own accounts, the saving; wealth and debts; every loan projected to
+its end. What it checks, as hints of the year (the tolerances and windows of these checks are named in one place,
+`taxde/grenzen.py`):
+
+- **every statement adds up**: old balance plus its bookings is its new balance, and it starts where the
+  one before ended (PDF); with a balance column, row by row (CSV) -- so a booking read twice or missed shows;
+- **every booking is classified**: by a contract's `erkennen`, else by the first matching rule; what
+  nothing matches is listed, and a rule that matches nothing is named;
+- **every contract against its bookings**: found at all, the last one of the contract's amount (not for
+  `schwankt: true`), a monthly one still running;
+- **loans**: interest and repayment of each booking add up to the rate; the rate of interest is the
+  contract's, else the one the last booking shows, else the one at which the loan ends on `ende`; the
+  projected end against the contract's. A private loan without interest (`zinssatz: 0`, no `buchung:`) is
+  repaid in full by every booking of its contract, special payments included (`schwankt: true`);
+- **exemption orders** against the saver's allowance of the year (`taxde/steuerjahre.yaml`), income above
+  an order, income without `kapitalertraege:` in the return;
+- **wealth** dated before the year, a reserve more than 15 % off its list of parts, and each `abgleich`.
+
+The statements are named like receipts (`belege:`), so `--belege` checks them too; a PDF needs pypdf.
+
+**Securities** (`haushalt.wertpapiere:`, `taxde/wertpapiere.py`). Every contract note of every year is read --
+purchase, sale, redemption, dividend or interest, cancellation -- by patterns given in the YAML, as for the
+statements, so any bank's notes can be read. The holdings run first in, first out across the years; each year
+shows its own businesses (date, kind, ISIN, units, value, costs, amount, gain or loss, taxes) and its holdings at the
+end. It checks every sale's gain as the bank states it against the FIFO gain from the purchase notes (a difference
+means a purchase note is missing), that never more is sold than held, that every note has its booking on an
+account and every securities booking its note, and the holdings by ISIN against every depot statement; the depot's
+value at the end of the year becomes part of the wealth (as `bezeichnung:`, default "Depot"); note and booking may
+lie `tage:` apart (default 21). With `steuerbescheinigung:` the year's capital income,
+gains on shares and taxes are checked against the bank's annual tax certificate: the income counted the way the
+bank's loss pots count it (a loss on a share only offsets gains on shares and is carried forward otherwise; accrued
+interest paid on a purchase is negative income), the taxes as the notes state them less what the bank refunds later
+on the account (`steuerbuchungen:`).
 
 ## Your own returns stay with you
 

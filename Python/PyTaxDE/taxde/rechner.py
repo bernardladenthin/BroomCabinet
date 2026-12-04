@@ -54,6 +54,7 @@ class Ergebnis:
     zeilen_geprueft: bool = True
     simulation: object = None                         # simulation.Simulation
     kinder: list = field(default_factory=list)        # per child: name, monate, freibetrag, kindergeld
+    haushalt: object = None                           # haushalt.Haushalt: the household beside the return, or None
 
 
 LSTB_FELDER = {
@@ -515,7 +516,17 @@ class Rechner:
         self.ausgaben()
         from .simulation import simuliere
         self.e.simulation = simuliere(self.d, self.e, self.r, self.ehegatte())
+        self.haushalt()
         return self.e
+
+    def haushalt(self):
+        """`haushalt:` -- the household beside the return (taxde/haushalt.py): its findings become hints."""
+        if not self.d.get("haushalt"):
+            return
+        from .haushalt import haushalt
+        basis = belege_basis(self.pfad, self.d) if self.pfad else Path(".")
+        self.e.haushalt = haushalt(self.d, self.r, basis, self.e.abschnitte, self.pfad)
+        self.e.hinweise += [f"Haushalt: {b}" for b in self.e.haushalt.befunde]
 
 
 def _ansetzen(p: dict, titel: str) -> bool:

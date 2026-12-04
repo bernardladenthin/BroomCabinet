@@ -56,6 +56,9 @@ STEUER_ID = re.compile(r"(?<![\d.,])\d{11}(?!\d|[.,]\d)")     # not the digits o
 IBAN = re.compile(r"\bDE\d{2}(?: ?\d{4}){4} ?\d{2}\b")
 FORBIDDEN_BYTES = {0: "NUL", 11: "vertical tab", 12: "form feed", 26: "SUB"}
 SKIP_DIRS = {"__pycache__", ".ruff_cache", ".pytest_cache"}
+# third-party files kept unchanged (their licence beside them): not written here, so not searched -- a minified
+# library is full of words and numbers that would match anything
+THIRD_PARTY = {os.path.join("taxde", n) for n in ("echarts.min.js", "tabulator.min.js", "tabulator.min.css")}
 
 
 def project_files():
@@ -63,7 +66,7 @@ def project_files():
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for name in sorted(files):
             rel = os.path.relpath(os.path.join(root, name), HERE)
-            if rel == SELF or name.endswith((".pyc", ".tmp")):
+            if rel == SELF or rel in THIRD_PARTY or name.endswith((".pyc", ".tmp")):
                 continue
             yield rel, os.path.join(root, name)
 

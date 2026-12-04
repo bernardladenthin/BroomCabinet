@@ -251,7 +251,16 @@ def anzeige(e, daten, yaml: Path, ordner: Path, r) -> dict:
                       "status": "offen" if b.offen else "", "notiz": b.notiz,
                       "belege": [belegstatus(x, basis, ordner) for x in b.belege]} for b in e.ausgaben],
         "kategorien": [{"gruppe": g, "kategorie": k, "summe": s, "anzahl": n} for g, k, s, n in nach_kategorie(e)],
+        **({"haushalt": _haushalt_anzeige(e.haushalt, basis, ordner)} if e.haushalt else {}),
     }
+
+
+def _haushalt_anzeige(h, basis: Path, ordner: Path) -> dict:
+    from .haushalt import anzeige as haushalt_anzeige
+    a = haushalt_anzeige(h)
+    for v in a["vermoegen"] + a["kredite"]:
+        v["belege"] = [belegstatus(x, basis, ordner) for x in v.get("belege") or []]
+    return a
 
 
 # ------------------------------------------------------------------ one block, all blocks
