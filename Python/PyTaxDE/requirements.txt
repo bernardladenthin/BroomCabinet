@@ -3,3 +3,5 @@
 # SPDX-License-Identifier: Apache-2.0
 
 PyYAML
+# optional: bank statements as PDF in haushalt.konten (taxde/kontoauszug.py) need pypdf
+# pypdf

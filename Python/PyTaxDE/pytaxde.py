@@ -43,7 +43,7 @@ from decimal import Decimal as D
 from pathlib import Path
 
 from taxde.ergebnis import als_json, lesen, text, unterschiede
-from taxde.posten import fmt
+from taxde.posten import fmt, tag
 from taxde.rechner import belege, belege_pruefen, dateinamen_in_kommentaren, laden, rechne
 
 
@@ -123,6 +123,71 @@ def kategorien_zeigen(e):
     print("\n## Nach Kategorie (exakte Beträge; steuer = zählt mit)")
     for gruppe, kat, s, n in zeilen:
         print(f"  {gruppe:<16} {kat:<60} {fmt(s):>12} €   ({n})")
+
+
+def haushalt_zeigen(h, details=False):
+    """`haushalt:` -- the plan per month, the year from the statements, wealth, loans, exemption orders."""
+    from taxde.haushalt import summen
+    s = summen(h)
+    print(f"\n# Haushalt (Plan je Monat, Stand {h.stand})")
+    for name, k in (("Einnahmen", "einnahmen"), ("Ausgaben", "ausgaben"), ("Vermögensaufbau (Sparen, Tilgung)", "vermoegensaufbau"),
+                    ("Saldo feste Zahlungen", "fest"), ("Schätzungen und Rücklagen", "schaetzungen"), ("BILANZ monatlich", "bilanz")):
+        print(f"  {name:<40} {fmt(s[k]):>12} €")
+    print(f"  ({s['vertraege']} Verträge aktiv, {s['ruhend']} ruhend)")
+    je = {}
+    for z in h.zeilen:
+        if z.aktiv:
+            je.setdefault(h.gruppe(z.kategorie), D("0"))
+            je[h.gruppe(z.kategorie)] += z.monatlich
+    print("\n## Je Gruppe (monatlich)")
+    for g, v in sorted(je.items(), key=lambda x: x[1]):
+        print(f"  {g:<40} {fmt(v):>12} €")
+    if details:
+        print("\n## Verträge, Schätzungen, Rücklagen")
+        for z in h.zeilen:
+            print(f"  {'' if z.aktiv else '(ruhend) '}{z.bezeichnung}: {fmt(z.betrag)} € / {z.zyklus} Mon. = "
+                  f"{fmt(z.monatlich)} € monatlich [{z.kategorie}]" + (f", {len(z.ist)} Buchungen" if z.erkennen else ""))
+    if "ist" in s:
+        i = s["ist"]
+        print(f"\n## Kontoauszüge (bis {i['bis']}): {i['buchungen']} Buchungen, {i['anzahl_nicht_zugeordnet']} nicht zugeordnet")
+        for k in h.konten:
+            auf = sum(1 for a in k["auszuege"] if a.get("geht_auf"))
+            print(f"  {k['bezeichnung']}: {len(k['auszuege'])} Auszüge, {auf} gehen über den Saldo auf"
+                  + (f"; Saldo {fmt(k['saldo_anfang'])} → {fmt(k['saldo_ende'])} €" if "saldo_anfang" in k else ""))
+        for name, k in (("Einnahmen", "einnahmen"), ("Ausgaben (ohne Tilgung)", "ausgaben"),
+                        ("Vermögensaufbau (Sparen, Tilgung)", "vermoegensaufbau"), ("Umbuchungen zwischen eigenen Konten", "umbuchungen"),
+                        ("nicht zugeordnet", "nicht_zugeordnet"), ("Ersparnis (Einnahmen − Ausgaben)", "ersparnis")):
+            print(f"  {name:<40} {fmt(i[k]):>12} €")
+        if details:
+            for b in h.buchungen:
+                if not b.kategorie and not b.umbuchung:
+                    print(f"    OFFEN {tag(b.datum)} {b.konto}: {fmt(b.betrag)} € {b.text}")
+    v = s["vermoegen"]
+    print(f"\n## Vermögen: {fmt(v['aktiva'])} € − Schulden {fmt(-v['schulden'])} € = netto {fmt(v['netto'])} €")
+    for k in h.kredite:
+        j = k["jahr"]
+        print(f"  Kredit {k['bezeichnung']}: Restschuld {fmt(k['restschuld_aktuell'])} € ({k['stand_aktuell']}), "
+              f"Zinssatz {fmt(k['zinssatz'] * 100)} % ({k['zinssatz_herkunft']}), getilgt {k['ende_rechnung']}; "
+              f"{h.jahr}: Zinsen {fmt(j['zinsen'])} €, Tilgung {fmt(j['tilgung'])} €")
+    if h.wertpapiere:
+        w = h.wertpapiere["summen"]
+        print(f"\n## Wertpapiere {h.jahr}: {w['geschaefte']} Geschäfte")
+        for name, k in (("Käufe (Kurswert)", "kaeufe"), ("Verkäufe (Kurswert)", "verkaeufe"), ("Gewinn/Verlust laut Abrechnungen", "gewinn"),
+                        ("Erträge (Dividenden, Zinsen, netto)", "ertraege"), ("Kapitalertragsteuer", "kapest"), ("Solidaritätszuschlag", "soli"),
+                        ("Gebühren", "gebuehren"), ("Einstand des Bestands am Jahresende", "einstand_jahresende")):
+            print(f"  {name:<40} {fmt(w[k]):>12} €")
+        sb = h.wertpapiere.get("steuerbescheinigung") or []
+        if sb:
+            ab = [z for z in sb if not z["stimmt"]]
+            print(f"  Steuerbescheinigung: {len(sb) - len(ab)} von {len(sb)} Werten stimmen"
+                  + "".join(f"\n    {z['feld']}: bescheinigt {fmt(z['bescheinigt'])} €, berechnet {fmt(z['berechnet'])} €" for z in ab))
+        if details:
+            for g in h.wertpapiere["geschaefte"]:
+                print(f"    {g['datum']} {g['art']:<8} {g['bezeichnung'] or g['isin']}: {fmt(g['endbetrag'] or 0)} €"
+                      + (f", Gewinn {fmt(g['gewinn'])} €" if g['gewinn'] is not None else ""))
+    if h.freistellung:
+        f = h.freistellung_summen
+        print(f"  Freistellungsaufträge {fmt(f['summe'])} € von {fmt(f['pauschbetrag'])} € Sparer-Pauschbetrag")
 
 
 def eine_pruefen(yaml, details=True) -> int:
@@ -388,6 +453,8 @@ def main(argv=None):
         ausgaben_zeigen(e, a.details)
     if a.details:
         kategorien_zeigen(e)
+    if e.haushalt:
+        haushalt_zeigen(e.haushalt, a.details)
     if e.hinweise:
         print("\n## Hinweise")
         for h in e.hinweise:

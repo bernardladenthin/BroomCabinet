@@ -24,7 +24,9 @@ other text is a free category for the evaluation of spending, see `ausgaben:` in
 `notiz`, `belege` (paths). Other keys (an order number, say) are allowed and ignored.
 Expenses are rounded UP to whole euros per item, as a return filed by hand would be.
 """
+import re
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import ROUND_CEILING, ROUND_FLOOR
 from decimal import Decimal as D
 
@@ -133,6 +135,63 @@ def studie_posten(s: dict, name: str) -> list:
 def fmt(x: D) -> str:
     """German number format: 1.234,56"""
     return f"{cent(x):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+# ------------------------------------------------------------------ shared by the household modules
+def zahl(t: str) -> D:
+    """A German amount: '1.234,56' or '-0,10' (spaces dropped: '- 6,88')."""
+    t = str(t).strip().replace(" ", "")
+    if not re.fullmatch(r"-?[\d.]*\d(?:,\d+)?", t):
+        raise ValueError(f"{t!r} ist kein Betrag")
+    return D(t.replace(".", "").replace(",", "."))
+
+
+def monat(x) -> tuple:
+    """(year, month) of 2026-03, '2026-03', 2026-03-15 or a date."""
+    if isinstance(x, (date, datetime)):
+        return x.year, x.month
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})(?:-\d{1,2})?", str(x).strip())
+    if not m:
+        raise ValueError(f"{x!r} ist kein Monat (JJJJ-MM)")
+    return int(m.group(1)), int(m.group(2))
+
+
+def datum(x) -> date:
+    """A date from 2026-03-15, 15.03.2026, a date -- or a month (its first day)."""
+    if isinstance(x, datetime):
+        return x.date()
+    if isinstance(x, date):
+        return x
+    t = str(x).strip()
+    for f in ("%Y-%m-%d", "%d.%m.%Y"):
+        try:
+            return datetime.strptime(t, f).date()
+        except ValueError:
+            pass
+    j, m = monat(t)
+    return date(j, m, 1)
+
+
+def text_monat(jm) -> str:
+    return f"{jm[0]}-{jm[1]:02d}"
+
+
+def tag(d) -> str:
+    """A date as the findings write it: 15.03.2026."""
+    return d.strftime("%d.%m.%Y")
+
+
+def als_liste(x) -> list:
+    """One value or a list of them (as the YAML allows for receipts and patterns) as a list."""
+    return [x] if isinstance(x, str) else list(x or [])
+
+
+def muster(text, stelle: str, flags=0):
+    """A pattern of the YAML compiled; a bad one is an error that names where it stands."""
+    try:
+        return re.compile(str(text), flags)
+    except re.error as fehler:
+        raise ValueError(f"{stelle}: Muster {text!r}: {fehler}") from None
 
 
 def berechne(p: dict, regeln, rundung=euro_auf) -> Betrag:

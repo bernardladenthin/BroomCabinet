@@ -7,6 +7,8 @@
 A small HTTP server on 127.0.0.1 (nobody else can reach it) serves three things and nothing else:
 
     /             the viewer (taxde/viewer.html, the one copy there is)
+    /echarts.min.js, /tabulator.min.js, /tabulator.min.css
+                  the libraries beside it (charts: Apache ECharts; tables: Tabulator; see their .license files)
     /daten.json   the folder's returns, computed from the YAML files on every request -- nothing is
                   written, a reload shows the YAML as it is now
     /datei/<n>    a file one of the returns names as a receipt (or the YAML itself), by number
@@ -26,6 +28,8 @@ from .ergebnis import als_json
 from .gesamt import bauen
 
 VIEWER = Path(__file__).with_name("viewer.html")
+BIBLIOTHEKEN = {"/echarts.min.js": "text/javascript; charset=utf-8", "/tabulator.min.js": "text/javascript; charset=utf-8",
+                "/tabulator.min.css": "text/css; charset=utf-8"}
 
 
 def _dateien(block: dict, schluessel: str) -> list:
@@ -64,6 +68,8 @@ def server(ordner, port=0):
             pfad = urlparse(self.path).path
             if pfad in ("/", "/index.html"):
                 return self._senden(200, VIEWER.read_bytes(), "text/html; charset=utf-8")
+            if pfad in BIBLIOTHEKEN:
+                return self._senden(200, VIEWER.with_name(pfad[1:]).read_bytes(), BIBLIOTHEKEN[pfad])
             if pfad == "/daten.json":
                 d, self.server.dateien = daten_mit_links(ordner)
                 return self._senden(200, als_json(d).encode("utf-8"), "application/json; charset=utf-8")

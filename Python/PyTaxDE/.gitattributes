@@ -10,4 +10,6 @@
 *.json          text eol=lf
 *.license       text eol=lf
 *.html          text eol=lf
+*.js            text eol=lf
+*.csv           text eol=lf
 .gitattributes  text eol=lf
