@@ -71,6 +71,12 @@ ausgaben:                     # outside the return: by category, for the evaluat
 hinweise:
   - "Bruttolohn, Lohnsteuer und Sozialversicherung sind aus der Abrechnung Oktober hochgerechnet"
 
+todos:                        # what is still to do: shown in the output and the viewer, never compared
+  - {text: "Lohnsteuerbescheinigung eintragen", frist: 2027-03-01, bereich: steuer,
+     notiz: "statt der Hochrechnung aus der Abrechnung Oktober"}
+  - {text: "Hausratversicherung: Angebote vergleichen", bereich: versicherung}
+  - {text: "Kontoauszug Oktober ablegen", bereich: haushalt, erledigt: 2026-11-05}
+
 # The household beside the return (taxde/haushalt.py): every payment per month, the statement read and
 # classified, wealth and a loan at the end of the year, the exemption orders.
 haushalt:

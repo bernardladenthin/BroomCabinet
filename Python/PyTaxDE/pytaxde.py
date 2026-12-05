@@ -39,6 +39,7 @@ import argparse
 import os
 import subprocess
 import sys
+from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -188,6 +189,20 @@ def haushalt_zeigen(h, details=False):
     if h.freistellung:
         f = h.freistellung_summen
         print(f"  Freistellungsaufträge {fmt(f['summe'])} € von {fmt(f['pauschbetrag'])} € Sparer-Pauschbetrag")
+
+
+def todos_zeigen(todos, details=False, titel="## Todos") -> int:
+    """`todos:` -- the open ones by deadline, overdue ones marked; the done ones only with --details.
+    The number of overdue todos (a hint, not an error: a deadline is the owner's, not the return's)."""
+    from taxde.todos import sortiert, zeile
+    heute = date.today()
+    offen = [t for t in sortiert(todos) if t.offen]
+    fertig = [t for t in sortiert(todos) if not t.offen]
+    ueber = sum(1 for t in offen if t.ueberfaellig(heute))
+    print(f"\n{titel}: {len(offen)} offen" + (f", {ueber} überfällig" if ueber else "") + f", {len(fertig)} erledigt")
+    for t in offen + (fertig if details else []):
+        print(f"  - {zeile(t, heute)}")
+    return ueber
 
 
 def eine_pruefen(yaml, details=True) -> int:
@@ -340,6 +355,16 @@ def alles(a, ordner, yamls) -> int:
     schritt("Selbsttest")
     if selbsttest_ordner(ordner, yamls, True):
         fehler.append("Selbsttest")
+    schritt("Todos")
+    from taxde.todos import lesen as todos_lesen
+    for y in yamls:
+        try:
+            todos = todos_lesen(laden(y).get("todos"))
+        except ValueError as fehler:                       # the self-test above names it as the return's error
+            print(f"  {gesamt.schluessel(y, ordner)}: {fehler}")
+            continue
+        if todos:
+            todos_zeigen(todos, False, gesamt.schluessel(y, ordner))
     if a.mit_tests:
         schritt("Tests der Bibliothek (mit dem Privacy-Abgleich gegen diesen Ordner)")
         fehler += bibliothek_testen(ordner)
@@ -459,6 +484,8 @@ def main(argv=None):
         print("\n## Hinweise")
         for h in e.hinweise:
             print(f"  - {h}")
+    if e.todos:
+        todos_zeigen(e.todos, a.details)
     print("\n# Selbsttest")
     eine_pruefen(a.pfad)
     return 0

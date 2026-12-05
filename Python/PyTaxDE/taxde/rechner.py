@@ -21,6 +21,7 @@ from pathlib import Path
 from .arbeitstage import arbeitstage, aus_kalender
 from .posten import berechne, cent, dec, entfernungspauschale, euro_ab, euro_auf, fmt, studie_posten
 from .regeln import regeln as regeln_fuer
+from .todos import lesen as todos_lesen
 
 
 @dataclass
@@ -51,6 +52,7 @@ class Ergebnis:
     nicht_angesetzt: list = field(default_factory=list)   # items marked `ansetzen: false`, as text
     ausgaben: list = field(default_factory=list)          # list[Betrag]: spending outside the return (`ausgaben:`)
     hinweise: list = field(default_factory=list)
+    todos: list = field(default_factory=list)          # list[todos.Todo]: `todos:`, shown, never compared
     zeilen_geprueft: bool = True
     simulation: object = None                         # simulation.Simulation
     kinder: list = field(default_factory=list)        # per child: name, monate, freibetrag, kindergeld
@@ -89,6 +91,7 @@ class Rechner:
         self.r = regeln_fuer(self.jahr)
         self.e = Ergebnis(self.jahr, zeilen_geprueft=self.r.zeilen_geprueft)
         self.e.hinweise += daten.get("hinweise", []) or []
+        self.e.todos = todos_lesen(daten.get("todos"))
         art = daten.get("veranlagung", "einzeln")
         if art not in ("einzeln", "zusammen"):
             raise ValueError(f"veranlagung {art!r}, erlaubt: einzeln, zusammen")

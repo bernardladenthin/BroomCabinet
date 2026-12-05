@@ -29,3 +29,6 @@ ZWECK_ZEICHEN = 160                    # the purpose of a booking as far as the 
 RUNDUNG_BANK = D("0.05")               # the bank rounds each settlement on its own: gain, certificate
 NOTE_BUCHUNG_TAGE = 21                 # a contract note and its account booking (YAML `tage:`): a note redone
                                        # after a cancellation is booked late
+
+# todos (taxde/todos.py)
+TODO_BALD_TAGE = 14                    # an open todo due within this many days is marked as due soon
