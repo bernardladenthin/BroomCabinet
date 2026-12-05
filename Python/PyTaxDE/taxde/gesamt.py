@@ -30,7 +30,10 @@ from pathlib import Path
 
 from .ergebnis import als_dict, als_json, lesen, unterschiede
 from .posten import STUDIE_KATEGORIEN, dec, euro_ab
+from .grenzen import TODO_BALD_TAGE
 from .rechner import Rechner, belege, belege_basis, laden, nach_kategorie
+from .todos import als_dict as todo_dict
+from .todos import sortiert as todos_sortiert
 
 DATEI = "Steuererklärungen.json"
 KONFIG = "PyTaxDEConfig"            # optional subfolder for the JSON (and the private scripts, lists)
@@ -251,6 +254,7 @@ def anzeige(e, daten, yaml: Path, ordner: Path, r) -> dict:
                       "status": "offen" if b.offen else "", "notiz": b.notiz,
                       "belege": [belegstatus(x, basis, ordner) for x in b.belege]} for b in e.ausgaben],
         "kategorien": [{"gruppe": g, "kategorie": k, "summe": s, "anzahl": n} for g, k, s, n in nach_kategorie(e)],
+        "todos": [{**todo_dict(x), "belege": [belegstatus(b, basis, ordner) for b in x.belege]} for x in todos_sortiert(e.todos)],
         **({"haushalt": _haushalt_anzeige(e.haushalt, basis, ordner)} if e.haushalt else {}),
     }
 
@@ -276,7 +280,7 @@ def block(yaml, ordner) -> dict:
 
 
 def uebergreifend(bloecke: dict) -> dict:
-    reihe, punkte, kategorien = [], {cid: [] for cid in CLUSTER}, []
+    reihe, punkte, kategorien, todos = [], {cid: [] for cid in CLUSTER}, [], []
     for quelle, b in bloecke.items():
         if "geprueft" not in b:
             continue
@@ -294,6 +298,10 @@ def uebergreifend(bloecke: dict) -> dict:
             punkte[p["cluster"]].append({"quelle": quelle, "jahr": g["jahr"], **{k: v for k, v in p.items() if k != "cluster"}})
         for k in a.get("kategorien") or []:
             kategorien.append({"quelle": quelle, "jahr": g["jahr"], **k})
+        # every year's todos, and its open items as todos of their own: settle them
+        todos += [{"quelle": quelle, "jahr": g["jahr"], "art": "todo", **x} for x in a.get("todos") or []]
+        todos += [{"quelle": quelle, "jahr": g["jahr"], "art": "posten", "text": o, "frist": None, "erledigt": None,
+                   "bereich": "offener Posten", "notiz": "", "belege": []} for o in g.get("offen") or []]
     reihe.sort(key=lambda z: (z["jahr"], z["quelle"]))
     mit = [z for z in reihe if "erstattung" in z]
     return {
@@ -304,6 +312,10 @@ def uebergreifend(bloecke: dict) -> dict:
                      "punkte": sorted(punkte[cid], key=lambda p: (p["jahr"], p["quelle"], p["person"]))}
                     for cid, (t, art, erkl) in CLUSTER.items() if punkte[cid]],
         "kategorien": sorted(kategorien, key=lambda k: (k["jahr"], k["quelle"], k["gruppe"], k["kategorie"])),
+        # open first, by deadline (none last), then by year; whether one is overdue the viewer decides on the day
+        "todos": sorted(todos, key=lambda x: (x["erledigt"] is not None, x["frist"] is None, x["frist"] or "",
+                                              x["jahr"], x["quelle"])),
+        "todo_bald_tage": TODO_BALD_TAGE,
     }
 
 

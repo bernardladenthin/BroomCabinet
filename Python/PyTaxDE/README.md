@@ -143,6 +143,23 @@ reported with its reason, and the simulation meets the notice. Work equipment ab
 for immediate deduction (952 € gross) is open until its depreciation for the year is entered with
 `afa: true`.
 
+**Notes and todos.** `hinweise:` are lasting notes, printed with every run. What is still to be done for the
+year -- for the return or the household beside it -- goes into `todos:`:
+
+```yaml
+todos:
+  - {text: "Lohnsteuerbescheinigung eintragen", frist: 2027-03-01, bereich: steuer}
+  - {text: "Hausratversicherung: Angebote vergleichen", bereich: versicherung}
+  - {text: "Kontoauszug Oktober ablegen", bereich: haushalt, erledigt: 2026-11-05}
+```
+
+`text` is required; `frist` and `erledigt` are dates (2027-03-01 or 01.03.2027), `bereich` a free label,
+`notiz` and `belege` as in any item; any other key is an error. A todo is open until it has `erledigt:`. The
+output lists the open ones by deadline, an overdue one marked (`--details` adds the done ones), `--alles` sums
+them up per return; the viewer shows the open todos of every year, and every open item as a todo of its own, at
+the top of "Überblick", overdue and due-soon ones marked (`TODO_BALD_TAGE` in `taxde/grenzen.py`). Todos are
+shown, never compared: ticking one off changes nothing the self-test checks.
+
 **Kept, but not claimed; and spending beside the return.** Instead of commenting an item out, mark it
 `ansetzen: false` with a `grund:` -- returned and refunded, paid by someone else, private after all. It stays
 machine-checked (its amount is computed, its receipts must exist), does not count, and is listed under "Nicht
@@ -259,8 +276,8 @@ group, exported as CSV -- by [Tabulator](https://tabulator.info/) 6.3.1 (`taxde/
 MIT). Both are kept unchanged beside the page; licence, source and checksum in their `.license` files. It
 shows a `Steuererklärungen.json`:
 
-- **Überblick**: income, taxable income and tax over the years, the refund of every year, the average
-  and the marginal tax rate;
+- **Überblick**: the open todos of every year, overdue ones first; income, taxable income and tax over the
+  years, the refund of every year, the average and the marginal tax rate;
 - **Grenzen**: for every cluster -- Werbungskosten (stacked: commute, home office, work equipment,
   training, business trips, further), commute, home office, pension, other insurance, donations,
   household services, craftsmen, medical costs, Riester, solidarity surcharge -- the value of every year

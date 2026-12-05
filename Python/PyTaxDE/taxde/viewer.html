@@ -197,6 +197,24 @@ function status(s) {
   return s === "offen" ? `<span class="badge warn">offen</span>` : s === "nicht anerkannt" ? `<span class="badge cap">nicht anerkannt</span>`
     : s === "nicht angesetzt" ? `<span class="badge">nicht angesetzt</span>` : s === "ausgabe" ? `<span class="badge">außerhalb der Steuer</span>` : "";
 }
+/* todos: whether one is overdue or due soon is decided here, on the day the page is looked at */
+const isoTag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const deTag = iso => iso ? iso.split("-").reverse().join(".") : "";
+function todo_zustand(t, baldTage) {
+  if (t.erledigt) return `<span class="badge ok">✓ erledigt ${deTag(t.erledigt)}</span>`;
+  if (!t.frist) return `<span class="badge muted">ohne Frist</span>`;
+  const heute = new Date(), bald = new Date();
+  bald.setDate(bald.getDate() + baldTage);
+  if (t.frist < isoTag(heute)) return `<span class="badge cap">⚠ überfällig seit ${deTag(t.frist)}</span>`;
+  return t.frist <= isoTag(bald) ? `<span class="badge warn">⏰ bald: bis ${deTag(t.frist)}</span>` : `<span class="badge muted">bis ${deTag(t.frist)}</span>`;
+}
+function todo_ueberfaellig(t) { return !t.erledigt && t.frist && t.frist < isoTag(new Date()); }
+function todo_tabelle(liste, baldTage, mitJahr) {
+  return tabelle([["Stand"], ["Todo"], ["Bereich"], ...(mitJahr ? [["Jahr"]] : []), ["Belege"]], liste.map(t =>
+    `<tr><td>${todo_zustand(t, baldTage)}</td><td>${esc(t.text)}${t.notiz ? `<div class="sub">${esc(t.notiz)}</div>` : ""}</td>` +
+    `<td>${esc(t.bereich)}</td>` + (mitJahr ? `<td>${t.jahr} <span class="sub">${esc(kurz(t.quelle))}</span></td>` : "") +
+    `<td>${(t.belege || []).map(x => beleg(x, 3)).join("")}</td></tr>`));
+}
 function falt(titel, inhalt, auf = false) {
   return `<details${auf ? " open" : ""}><summary>${titel}</summary><div class="inhalt">${inhalt}</div></details>`;
 }
@@ -372,10 +390,18 @@ function render() {
 
   /* overview */
   const su = U.summen || {};
+  const todos = U.todos || [], baldTage = U.todo_bald_tage ?? 14;
+  const todosOffen = todos.filter(x => !x.erledigt), todosFertig = todos.filter(x => x.erledigt);
   let h = `<section><h2>Überblick</h2><div class="tsum">
       <div class="kpi"><span>Erklärungen</span><b>${su.jahre ?? 0}</b></div>
       <div class="kpi"><span>Einkommensteuer festgesetzt</span><b>${euro(su.festgesetzt)}</b></div>
-      <div class="kpi"><span>Erstattungen gesamt</span><b>${euro(su.erstattung)}</b></div></div></section>`;
+      <div class="kpi"><span>Erstattungen gesamt</span><b>${euro(su.erstattung)}</b></div>
+      <div class="kpi"><span>Todos offen</span><b>${todosOffen.length}</b></div>
+      <div class="kpi"><span>davon überfällig</span><b>${todosOffen.filter(todo_ueberfaellig).length}</b></div></div></section>`;
+  h += `<section><h2>Todos</h2><p class="lede">Aus <code>todos:</code> aller Jahre, dazu jeder offene Posten. Offen nach Frist; ` +
+    `„bald“ heißt: fällig in den nächsten ${baldTage} Tagen.</p>` +
+    (todosOffen.length ? todo_tabelle(todosOffen, baldTage, true) : `<p class="sub">Nichts offen.</p>`) +
+    (todosFertig.length ? falt(`Erledigt (${todosFertig.length})`, todo_tabelle(todosFertig, baldTage, true)) : "") + `</section>`;
   if (mit.length) {
     h += `<div class="cards"><div class="card"><h3>Einkommen und Steuer</h3>` +
       linien({ kategorien: kat, reihen: [["Bruttolohn", "brutto"], ["Gesamtbetrag der Einkünfte", "gesamtbetrag"], ["zu versteuerndes Einkommen", "zve"], ["festgesetzte Einkommensteuer", "festgesetzt"]]
@@ -451,6 +477,8 @@ function render() {
     const kopf = `<span class="zeile"><span>${g.jahr}</span><code>${esc(kurz(q))}</code><span class="sub">${esc(a.veranlagung)}</span>` +
       (abgl.length ? `<span class="badge ${getroffen === abgl.length ? "ok" : "cap"}">Bescheid ${getroffen}/${abgl.length}</span>` : `<span class="badge muted">kein Bescheid</span>`) +
       (g.offen.length ? `<span class="badge warn">${g.offen.length} offen</span>` : "") +
+      ((a.todos || []).some(x => !x.erledigt) ? `<span class="badge ${(a.todos || []).some(todo_ueberfaellig) ? "cap" : "warn"}">` +
+        `${(a.todos || []).some(todo_ueberfaellig) ? "⚠ " : ""}${(a.todos || []).filter(x => !x.erledigt).length} Todos</span>` : "") +
       `<span class="rechts">${sw.erstattung !== undefined ? (sw.erstattung >= 0 ? "Erstattung " : "Nachzahlung ") + euro(Math.abs(sw.erstattung)) : "Simulation: Angaben fehlen"}</span></span>`;
     let inhalt = "";
     inhalt += falt("Rechenweg", s.fehlt.length ? `<p class="sub">Simulation nicht möglich, es fehlt: ${esc(s.fehlt.join("; "))}</p>` :
@@ -468,6 +496,8 @@ function render() {
         `<tr><td>${esc(p.bezeichnung)} ${status(p.status)}${p.notiz ? `<div class="sub">${esc(p.notiz)}</div>` : ""}</td><td class="sub">${esc(p.rechnung)}</td>` +
         `<td class="num">${euro(p.exakt)}</td><td class="num">${euro(p.eintrag)}</td><td>${p.belege.map(x => beleg(x, 3)).join("")}</td></tr>`)) : ""))).join(""));
     if (a.hebel.length) inhalt += falt("Hebel", `<ul class="knapp">${a.hebel.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`);
+    if ((a.todos || []).length) inhalt += falt(`Todos (${(a.todos || []).filter(x => !x.erledigt).length} offen)`,
+      todo_tabelle(a.todos, (D.uebergreifend || {}).todo_bald_tage ?? 14, false));
     if (g.offen.length || g.hinweise.length) inhalt += falt("Offen und Hinweise",
       (g.offen.length ? `<h3>Offen (zählt noch nicht mit)</h3><ul class="knapp">${g.offen.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "") +
       (g.hinweise.length ? `<h3>Hinweise</h3><ul class="knapp">${g.hinweise.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""));

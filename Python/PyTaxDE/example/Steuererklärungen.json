@@ -632,7 +632,8 @@
             "summe": 1854.19,
             "anzahl": 1
           }
-        ]
+        ],
+        "todos": []
       }
     },
     "beispiel-2025-jobwechsel.yaml": {
@@ -1565,7 +1566,8 @@
             "summe": 270.24,
             "anzahl": 1
           }
-        ]
+        ],
+        "todos": []
       }
     },
     "beispiel-2026-laufendes-jahr.yaml": {
@@ -2243,6 +2245,32 @@
             "kategorie": "unterhaltung",
             "summe": 149.88,
             "anzahl": 1
+          }
+        ],
+        "todos": [
+          {
+            "text": "Lohnsteuerbescheinigung eintragen",
+            "frist": "2027-03-01",
+            "erledigt": null,
+            "bereich": "steuer",
+            "notiz": "statt der Hochrechnung aus der Abrechnung Oktober",
+            "belege": []
+          },
+          {
+            "text": "Hausratversicherung: Angebote vergleichen",
+            "frist": null,
+            "erledigt": null,
+            "bereich": "versicherung",
+            "notiz": "",
+            "belege": []
+          },
+          {
+            "text": "Kontoauszug Oktober ablegen",
+            "frist": null,
+            "erledigt": "2026-11-05",
+            "bereich": "haushalt",
+            "notiz": "",
+            "belege": []
           }
         ],
         "haushalt": {
@@ -3617,6 +3645,108 @@
         "summe": 180,
         "anzahl": 1
       }
-    ]
+    ],
+    "todos": [
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "todo",
+        "text": "Lohnsteuerbescheinigung eintragen",
+        "frist": "2027-03-01",
+        "erledigt": null,
+        "bereich": "steuer",
+        "notiz": "statt der Hochrechnung aus der Abrechnung Oktober",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "todo",
+        "text": "Hausratversicherung: Angebote vergleichen",
+        "frist": null,
+        "erledigt": null,
+        "bereich": "versicherung",
+        "notiz": "",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "posten",
+        "text": "Arbeitstage Beispiel KG: Dezember noch nicht erfasst",
+        "frist": null,
+        "erledigt": null,
+        "bereich": "offener Posten",
+        "notiz": "",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "posten",
+        "text": "Anlage N: Arbeitsmittel: Schreibtisch – 1.288,65 € über 952,00 € brutto, nur die AfA des Jahres ist absetzbar: Betrag eintragen und `afa: true` setzen (Computer-Hardware und Software: Nutzungsdauer 1 Jahr, BMF 22.02.2022)",
+        "frist": null,
+        "erledigt": null,
+        "bereich": "offener Posten",
+        "notiz": "",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "posten",
+        "text": "Anlage N: Arbeitsmittel: Monitor – Rechnung fehlt",
+        "frist": null,
+        "erledigt": null,
+        "bereich": "offener Posten",
+        "notiz": "",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "posten",
+        "text": "Sonderausgaben: Spenden und Mitgliedsbeiträge: Spende Hochwasserhilfe – Zuwendungsbestätigung fehlt",
+        "frist": null,
+        "erledigt": null,
+        "bereich": "offener Posten",
+        "notiz": "",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "posten",
+        "text": "§ 35a: Handwerkerleistungen (Lohnanteil): Badsanierung, Lohnanteil – Rechnung kommt im Dezember",
+        "frist": null,
+        "erledigt": null,
+        "bereich": "offener Posten",
+        "notiz": "",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "posten",
+        "text": "Ausgaben (haushalt): Staubsauger – Preis fehlt",
+        "frist": null,
+        "erledigt": null,
+        "bereich": "offener Posten",
+        "notiz": "",
+        "belege": []
+      },
+      {
+        "quelle": "beispiel-2026-laufendes-jahr.yaml",
+        "jahr": 2026,
+        "art": "todo",
+        "text": "Kontoauszug Oktober ablegen",
+        "frist": null,
+        "erledigt": "2026-11-05",
+        "bereich": "haushalt",
+        "notiz": "",
+        "belege": []
+      }
+    ],
+    "todo_bald_tage": 14
   }
 }
