@@ -63,10 +63,19 @@ SELECTION (check, compare, verify-local, verify-b2)
     --max-size SIZE             exclusive -- so --max-size 1M and --min-size 1M split exactly
 
 CONFIGURATION is a properties file outside this repository, given by --config or the environment
-variable B2VERIFY_CONFIG. It holds the credentials, so it must never be committed:
+variable B2VERIFY_CONFIG. It holds the credentials or points to them, so it must never be committed:
 
     keyId=<application key id>              a READ-ONLY key is enough and is recommended
     applicationKey=<application key>
+    keyFile=~/.config/backblaze/example-read-only.properties
+                                            optional, instead of the two above: a file holding
+                                            keyId and applicationKey, shared by several
+                                            configurations (--key-file overrides it)
+    buckets=example-bucket,example-archive  optional; the buckets this configuration stands for
+                                            when a command names none. Default: the bucket
+                                            directories below localRoot (and bucketDir); with
+                                            neither, every bucket in B2. Lets one account's
+                                            buckets be kept in several trees, one configuration each
     localRoot=D:/backup                     one directory per bucket below it; needed only by
                                             check, hash-local and verify-local
     stateDir=D:/backup-state                optional; default: the directory of the config file
@@ -162,10 +171,32 @@ def load_properties(path: Path) -> dict[str, str]:
         if sep < 0:
             continue
         props[line[:sep].strip()] = line[sep + 1:].strip()
-    for key in ("keyId", "applicationKey"):
-        if not props.get(key):
-            fail(f"'{key}' is missing in {path}")
     return props
+
+
+def load_credentials(props: dict[str, str], config_path: Path, key_file: str | None) -> tuple[str, str]:
+    """keyId and applicationKey: from the key file (--key-file, else keyFile=), else the configuration.
+
+    A KEY FILE KEEPS THE KEY OUT OF THE CONFIGURATION, so several configurations -- one per local
+    tree -- can share one key, and the key can live with the user's other credentials, with
+    tighter permissions than a backup directory. '~' and environment variables are expanded; a
+    relative path is relative to the configuration. Names are matched without regard to case,
+    because the B2 web interface shows the key as 'keyID'.
+    """
+    key_file = key_file or props.get("keyFile")
+    source, where = props, config_path
+    if key_file:
+        where = Path(os.path.expanduser(os.path.expandvars(key_file)))
+        if not where.is_absolute():
+            where = config_path.parent / where
+        source = load_properties(where)
+    by_name = {k.lower(): v for k, v in source.items()}
+    values = []
+    for key in ("keyId", "applicationKey"):
+        if not by_name.get(key.lower()):
+            fail(f"'{key}' is missing in {where}")
+        values.append(by_name[key.lower()])
+    return values[0], values[1]
 
 
 def split_list(value: str) -> list[str]:
@@ -551,6 +582,8 @@ class Context:
             fail(f"no configuration: pass --config FILE or set {CONFIG_ENV}")
         config_path = Path(config).resolve()
         self.props = load_properties(config_path)
+        self.props["keyId"], self.props["applicationKey"] = load_credentials(
+            self.props, config_path, getattr(args, "key_file", None))
         # ONLY THE COMMANDS THAT READ THE DISK NEED A LOCAL ROOT. hash-b2, verify-b2 and compare
         # work on the bucket and the checksum files alone -- which is what lets a download-heavy
         # verify-b2 run on a machine in a data centre that holds nothing but those files.
@@ -579,6 +612,8 @@ class Context:
         # Buckets whose top-level folders each carry their own record (five manifests and a state
         # file) instead of the bucket directory as a whole -- archive collections packed per folder.
         self.subfolder_buckets = set(split_list(self.props.get("subfolderRecords", "")))
+        # The buckets this configuration stands for when no names are given (see own_buckets).
+        self.listed_buckets = set(split_list(self.props.get("buckets", "")))
         self.filter = self._build_filter(args)
         self._api = None
         self._s3: S3Info | None = None
@@ -769,6 +804,34 @@ class Context:
             names.add(d.name)
         return names
 
+    def own_buckets(self) -> set[str] | None:
+        """The buckets this configuration stands for when the command names none.
+
+        ONE ACCOUNT, SEVERAL LOCAL TREES. The buckets of one B2 account may be kept in several
+        places, each with a configuration of its own. Taking every bucket in the account would
+        make each of them record and check the others' buckets too. So: the buckets named in
+        'buckets=', else the bucket directories found here (localRoot and bucketDir), and only
+        without either -- a machine that holds nothing but checksums/b2 -- every bucket in B2.
+        """
+        if self.listed_buckets:
+            return set(self.listed_buckets)
+        if self.local_root is not None or self.bucket_dirs:
+            return self.local_dirs()
+        return None
+
+    def b2_selection(self, remote: set[str]) -> set[str]:
+        """own_buckets() that exist in B2 (all of B2 without them); says what is left out."""
+        own = self.own_buckets()
+        if own is None:
+            return remote
+        for n in sorted(own - remote):
+            print(f"directory without a bucket:      {n}")
+        others = sorted(remote - own)
+        if others:
+            print(f"note: {len(others)} other bucket(s) in B2 are not part of this configuration: "
+                  f"{', '.join(others)}")
+        return own & remote
+
     def remote_buckets(self) -> set[str]:
         try:
             return {b.name for b in self.api.list_buckets()}
@@ -806,15 +869,14 @@ def local_files(ctx: Context, name: str) -> list[fixity.Entry]:
 
 def cmd_check(ctx: Context) -> int:
     args = ctx.args
-    local_dirs, remote_buckets = ctx.local_dirs(), ctx.remote_buckets()
     if args.buckets:
         names = set(args.buckets)
     else:
-        for n in sorted(remote_buckets - local_dirs):
+        local_dirs = ctx.local_dirs()
+        names = ctx.b2_selection(ctx.remote_buckets())
+        for n in sorted(names - local_dirs):  # named in buckets=, but not here
             print(f"bucket without a local directory: {n}")
-        for n in sorted(local_dirs - remote_buckets):
-            print(f"directory without a bucket:      {n}")
-        names = local_dirs & remote_buckets
+        names &= local_dirs
     options = ["modification time"] if args.mtime else []
 
     any_diff = False
@@ -902,7 +964,7 @@ def cmd_hash_local(ctx: Context) -> int:
 
 
 def cmd_hash_b2(ctx: Context) -> int:
-    names = ctx.args.buckets or sorted(ctx.remote_buckets())
+    names = ctx.args.buckets or sorted(ctx.b2_selection(ctx.remote_buckets()))
     for name in names:
         out = ctx.snapshot_path(name)
         prev_meta, prev = load_previous(out)
@@ -1472,8 +1534,11 @@ def cmd_vault(ctx: Context) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("buckets", nargs="*", help="only these buckets/directories (default: all)")
+    common.add_argument("buckets", nargs="*", help="only these buckets/directories (default: the configuration's, "
+                                                   "see 'buckets=')")
     common.add_argument("--config", help=f"properties file (default: ${CONFIG_ENV})")
+    common.add_argument("--key-file", help="properties file with keyId and applicationKey (default: keyFile=, "
+                                           "else the configuration itself)")
     common.add_argument("--flat", action="store_true", help="ignore directories, compare file names only")
     common.add_argument("--limit", type=int, default=50, help="max. lines per category on the console (0 = all)")
     common.add_argument("--report-dir", type=Path, help="where <bucket>*.md go (default: reportDir, else <stateDir>/reports)")
