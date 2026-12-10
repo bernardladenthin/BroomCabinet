@@ -76,7 +76,7 @@ SPDX-License-Identifier: Apache-2.0
         <dependency>
             <groupId>com.exasol</groupId>
             <artifactId>exasol-jdbc</artifactId>
-            <version>26.2.10</version>
+            <version>26.2.11</version>
         </dependency>
         <dependency>
             <groupId>monetdb</groupId>
