@@ -48,6 +48,11 @@ The configuration is a properties file **outside this repository**; it holds the
 
     keyId=<application key id>
     applicationKey=<application key>
+    keyFile=~/.config/backblaze/example-read-only.properties
+                                            optional, instead of the two lines above: a file
+                                            with keyId and applicationKey (see below)
+    buckets=example-bucket,example-archive  optional; the buckets this configuration stands for
+                                            when a command names none (see below)
     localRoot=D:/backup                     one directory per bucket below it; needed only by
                                             check, hash-local and verify-local
     stateDir=D:/backup-state                optional; default: the directory of this file
@@ -64,6 +69,28 @@ The configuration is a properties file **outside this repository**; it holds the
 The checksum and report directories may live inside `localRoot`; they are recognised by their
 configured path and never taken for a bucket. Pass the file with `--config FILE`, or set
 `B2VERIFY_CONFIG` once in a small wrapper script.
+
+### The key in a file of its own
+
+`keyFile=` points to a properties file that holds only `keyId` and `applicationKey`; `--key-file`
+overrides it for one run. `~` and environment variables are expanded, a relative path is relative
+to the configuration, and the names are matched without regard to case — the B2 web interface shows
+`keyID`. Several configurations can then share one key, and the key stays with the user's other
+credentials instead of in a backup directory: for example one file per key in
+`~/.config/backblaze/`, named like the key. A key in the configuration itself still works; the
+file wins when both are there.
+
+### One account, several local trees
+
+When a command is given no bucket names, a configuration stands for
+
+1. the buckets in `buckets=`, else
+2. the bucket directories it finds — below `localRoot`, and those given by `bucketDir.` —, else
+3. without either (a machine that holds only `checksums/b2/`): every bucket in B2.
+
+So the buckets of one account can be kept in several places, each with its own configuration,
+`stateDir` and reports, and neither records or checks the other's buckets. `hash-b2` and `check`
+name the buckets in B2 they leave out, in one line, and every directory without a bucket.
 
 ### Verifying B2 from somewhere else
 

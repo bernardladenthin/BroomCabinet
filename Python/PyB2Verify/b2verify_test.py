@@ -772,6 +772,112 @@ class SubfolderBucketTest(unittest.TestCase):
         self.assertIn("do not include the record files - run hash-b2", out)
 
 
+class KeyFileTest(unittest.TestCase):
+    """keyFile: the key lives in a file of its own, shared by several configurations."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.config = self.tmp / "b2.properties"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def context(self, *extra: str) -> b2verify.Context:
+        args = b2verify.build_parser().parse_args(["compare", "--config", str(self.config), *extra])
+        return b2verify.Context(args)
+
+    def test_the_key_is_read_from_the_key_file_as_the_web_interface_writes_it(self):
+        keys = self.tmp / "keys"
+        keys.mkdir()
+        (keys / "read-only.properties").write_text("# a comment\nkeyID: abc\napplicationKey=secret\n",
+                                                   encoding="utf-8")
+        self.config.write_text("keyFile=keys/read-only.properties\n", encoding="utf-8")  # relative
+        ctx = self.context()
+        self.assertEqual((ctx.props["keyId"], ctx.props["applicationKey"]), ("abc", "secret"))
+
+    def test_the_key_file_wins_over_a_key_in_the_configuration_and_the_argument_over_both(self):
+        (self.tmp / "a.properties").write_text("keyId=from-a\napplicationKey=a\n", encoding="utf-8")
+        (self.tmp / "b.properties").write_text("keyId=from-b\napplicationKey=b\n", encoding="utf-8")
+        self.config.write_text(f"keyId=inline\napplicationKey=x\nkeyFile={(self.tmp / 'a.properties').as_posix()}\n",
+                               encoding="utf-8")
+        self.assertEqual(self.context().props["keyId"], "from-a")
+        self.assertEqual(self.context("--key-file", str(self.tmp / "b.properties")).props["keyId"], "from-b")
+
+    def test_a_missing_key_file_or_key_is_refused(self):
+        self.config.write_text("keyFile=nowhere.properties\n", encoding="utf-8")
+        code, out = run("compare", "--config", str(self.config))
+        self.assertEqual(code, 2)
+        self.assertIn("configuration not found", out)
+        (self.tmp / "half.properties").write_text("keyId=x\n", encoding="utf-8")
+        self.config.write_text("keyFile=half.properties\n", encoding="utf-8")
+        code, out = run("compare", "--config", str(self.config))
+        self.assertEqual(code, 2)
+        self.assertIn("'applicationKey' is missing", out)
+
+
+class OwnBucketsTest(unittest.TestCase):
+    """One account, two local trees: without names each configuration takes only its own buckets."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        for rel in ("data/example-bucket/a.bin", "data/example-local-only/b.bin"):
+            (self.tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.tmp / rel).write_bytes(os.urandom(100))
+        self.config = self.tmp / "b2.properties"
+        self.base = (f"keyId=x\napplicationKey=y\nlocalRoot={(self.tmp / 'data').as_posix()}\n"
+                     f"stateDir={(self.tmp / 'state').as_posix()}\n")
+        self.config.write_text(self.base, encoding="utf-8")
+        self.listed = []
+
+        def bucket(name):
+            self.listed.append(name)
+            return FakeListingBucket({})
+        names = ("example-bucket", "example-other-tree")
+        api = types.SimpleNamespace(get_bucket_by_name=bucket,
+                                    list_buckets=lambda: [types.SimpleNamespace(name=n) for n in names])
+        self._patch = unittest.mock.patch.object(b2verify.Context, "api", property(lambda ctx: api))
+        self._patch.start()
+
+    def tearDown(self):
+        self._patch.stop()
+        self._tmp.cleanup()
+
+    def cmd(self, *argv: str) -> tuple[int, str]:
+        return run(*argv, "--config", str(self.config), "--no-report")
+
+    def test_hash_b2_takes_the_directories_found_here_and_names_the_rest(self):
+        code, out = self.cmd("hash-b2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.listed, ["example-bucket"])
+        self.assertIn("directory without a bucket:      example-local-only", out)
+        self.assertIn("not part of this configuration: example-other-tree", out)
+        self.assertFalse((self.tmp / "state" / "checksums" / "b2" / "example-other-tree.tsv").exists())
+
+    def test_buckets_in_the_configuration_narrow_it_further(self):
+        self.config.write_text(self.base + "buckets=example-local-only\n", encoding="utf-8")
+        code, out = self.cmd("hash-b2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.listed, [])  # the one named is not in B2
+        code, out = self.cmd("check")
+        self.assertNotIn("checking example-bucket", out)
+
+    def test_names_on_the_command_line_still_win(self):
+        self.config.write_text(self.base + "buckets=example-local-only\n", encoding="utf-8")
+        code, out = self.cmd("hash-b2", "example-other-tree")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.listed, ["example-other-tree"])
+
+    def test_check_counts_only_its_own_buckets(self):
+        (self.tmp / "data" / "example-local-only" / "b.bin").unlink()
+        (self.tmp / "data" / "example-local-only").rmdir()
+        code, out = self.cmd("check")
+        self.assertIn("checking example-bucket", out)
+        self.assertNotIn("checking example-other-tree", out)
+        self.assertNotIn("bucket without a local directory", out)
+
+
 class FakeVaultBucket:
     """Stands in for a b2sdk bucket holding a vault: listing, downloads, unfinished uploads."""
 
