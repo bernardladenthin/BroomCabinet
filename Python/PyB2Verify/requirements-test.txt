@@ -4,4 +4,4 @@
 
 # What the tests need beyond the standard library (installed by the Python CI if present).
 # Pinned, like ruff: an unpinned package changes a test result under an unchanged tree.
-cryptography==51.0.0
+cryptography==51.0.1
