@@ -93,7 +93,8 @@ original. For every clone whose `origin` is a fork on github.com you can push to
   of its own on the default branch is not touched; if it is also behind the
   original, it is listed at the end.
 * Clones of other people's repositories, wikis and archived forks are skipped. Forks
-  without a local clone are not seen.
+  without a local clone are not seen; `Test-RepoLayout.ps1 -GitHubOwner <you>`
+  reports them.
 
 ## Layout check
 
@@ -107,11 +108,13 @@ written: no fetch, no index refresh, and it never prompts for credentials.
 Test-RepoLayout.ps1 -Root X:\git            # offline: state of the last fetch
 Test-RepoLayout.ps1 -Root X:\git -Online    # also compare with the remote (git ls-remote)
 Test-RepoLayout.ps1 -Root X:\git -NoReport  # console only
+Test-RepoLayout.ps1 -Root X:\git -GitHubOwner octocat   # also: is every repository of octocat cloned?
 ```
 
 The result is printed and written as Markdown to `<root>\check-repos.out.md`
 (`-Report <file>` for another place): checks table, *Problems*, *Only on this
-machine*, *Behind the remote*, *Host folders: not a repository*, *Notes*,
+machine*, *Behind the remote*, *On GitHub, not cloned here* (with
+`-GitHubOwner`), *Host folders: not a repository*, *Notes*,
 *Repositories outside the host folders* (with the path each one belongs to)
 and an overview of all repositories (branch, last commit, other remotes).
 
@@ -124,7 +127,7 @@ and an overview of all repositories (branch, last commit, other remotes).
   that only the reflog still knows and whose change (patch-id) is in none of
   your commits on a branch, tag or remote -- a `git gc` deletes those after
   30 days; path differs in case only; files or folders in a host folder
-  outside any repository.
+  outside any repository; a repository of `-GitHubOwner` without a clone.
 
   "Own" means author or committer is `user.email` (global or of the
   repository) or one of `-MyEmails`. Other people's commits in the reflog are
@@ -146,6 +149,13 @@ for huge repositories such as torvalds/linux GitHub answers over HTTPS only
 after 40-110 s, over SSH in about 1.5 s. If SSH fails (no key), the remote
 itself is asked. A call that takes longer than `-RemoteTimeout` (default 30 s)
 is stopped and that remote is listed under *Notes* as not compared.
+
+`-GitHubOwner` takes one or more GitHub users or organizations and lists their
+repositories with `gh repo list` (read-only; needs `gh`, logged in to see
+private repositories). Every one of them, forks and archived ones included, is
+expected at `<root>\github.com\<owner>\<repo>`; the missing ones are listed
+under *On GitHub, not cloned here*, and the checks table gets one line per
+owner. Wikis and gists are not listed.
 
 Only the host folders given by `-Hosts` (default `github.com`, `gitlab.com`)
 below `-Root` are checked in full. Exit code: 0 no warnings or errors,

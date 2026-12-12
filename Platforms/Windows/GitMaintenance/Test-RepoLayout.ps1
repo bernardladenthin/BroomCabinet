@@ -13,11 +13,13 @@
 #   warning  work that exists only on this machine: uncommitted or untracked files, stash
 #            entries, commits on no remote (branches without upstream, ahead of upstream,
 #            upstream gone, detached HEAD, diverged); path differs in case only; files or
-#            folders outside a repository inside a host folder
+#            folders outside a repository inside a host folder; a repository of
+#            -GitHubOwner that has no clone here
 #   info     behind the remote (pull/fetch needed), archived repositories, branches or a
 #            detached HEAD whose commits are all on a remote
 #
 # Usage: Test-RepoLayout.ps1 [-Root <folder>] [-Hosts github.com,gitlab.com] [-Online]
+#                            [-GitHubOwner <owner>[,<owner>]]
 #                            [-Report <file.md> | -NoReport] [-ArchivedList <file>]
 # Exit code: 0 no warnings or errors, 1 warnings, 2 errors.
 
@@ -46,7 +48,11 @@ param(
     [string]$ArchivedList,
     # E-mail addresses of your own commits, in addition to user.email (global and of
     # each repository); used to find own commits that only the reflog still knows.
-    [string[]]$MyEmails = @()
+    [string[]]$MyEmails = @(),
+    # GitHub users or organizations whose repositories must all be cloned here, at
+    # <Root>\github.com\<owner>\<repo>; listed with gh (read-only). Private repositories
+    # are included as far as gh may see them.
+    [string[]]$GitHubOwner = @()
 )
 
 $Root = (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\')
@@ -321,6 +327,29 @@ foreach ($a in $archived) {
     if (-not ($records | Where-Object { $_.Path -ieq $a })) { Add-Finding 'warning' 'layout' $a "listed in $(Split-Path $ArchivedList -Leaf), but no repository is there" }
 }
 
+# --- -GitHubOwner: every repository of these owners has a clone here ---------------------
+# Compared by path, case-insensitive (a case difference is already reported above).
+$ownerRepoCount = @{}
+if ($GitHubOwner) {
+    $cloned = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($rec in $records) { [void]$cloned.Add($rec.Path) }
+    foreach ($o in $GitHubOwner) {
+        $ownerPath = "github.com\$o"
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { Add-Finding 'error' 'remote' $ownerPath 'gh is not installed - repositories not listed'; continue }
+        # A filter without double quotes: Windows PowerShell 5.1 drops them in native arguments.
+        $out = @(& gh repo list $o --limit 10000 --json nameWithOwner,isArchived --jq '.[] | [.nameWithOwner, (.isArchived | tostring)] | @tsv' 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -ne 0) { Add-Finding 'error' 'remote' $ownerPath ('gh repo list failed: ' + ($out | Select-Object -First 1)); continue }
+        $lines = @($out | Where-Object { $_ -match '^\S+/\S+\t(true|false)$' })
+        $ownerRepoCount[$o] = $lines.Count
+        foreach ($l in $lines) {
+            $full, $isArch = $l -split "`t"
+            $p = 'github.com\' + ($full -replace '/', '\')
+            if ($cloned.Contains($p)) { continue }
+            Add-Finding 'warning' 'missing' $p "on GitHub$(if ($isArch -eq 'true') { ' (archived)' }), but not cloned here"
+        }
+    }
+}
+
 # --- console --------------------------------------------------------------------------------
 $label  = @{ error = 'ERROR'; warning = 'WARN'; info = 'INFO' }
 $colors = @{ error = 'Red'; warning = 'Yellow'; info = 'DarkGray' }
@@ -375,6 +404,7 @@ if ($Report) {
     $fOutdated = @($findings | Where-Object { $_.Category -eq 'outdated' })
     $fOutside  = @($findings | Where-Object { $_.Category -eq 'outside' })
     $fNotes    = @($findings | Where-Object { $_.Category -eq 'tracking' })
+    $fMissing  = @($findings | Where-Object { $_.Category -eq 'missing' })
     $notInHost = @($others | ForEach-Object { $_.Repos }).Count
 
     $md.Add('## Checks'); $md.Add('')
@@ -386,6 +416,13 @@ if ($Report) {
     $md.Add("| Up to date with the remote | $(if ($fOutdated) { Rule $fOutdated 'info' '' } else { "$($E.ok) ok$(if (-not $Online) { ' (as of the last fetch)' })" }) |")
     $md.Add("| Host folders hold only repositories | $(if ($fOutside) { "$($E.warning) $($fOutside.Count) item(s)" } else { "$($E.ok) ok" }) |")
     $md.Add("| Repositories outside the host folders | $(if ($notInHost) { "$($E.info) $notInHost not migrated yet" } else { "$($E.ok) none" }) |")
+    foreach ($o in $GitHubOwner) {
+        $n = @($fMissing | Where-Object { $_.Path -like "github.com\$o\*" }).Count
+        $res = if (-not $ownerRepoCount.ContainsKey($o)) { "$($E.error) not listed (see Problems)" }
+               elseif ($n) { "$($E.warning) $n of $($ownerRepoCount[$o]) not cloned" }
+               else { "$($E.ok) all $($ownerRepoCount[$o]) cloned" }
+        $md.Add("| Every GitHub repository of ``$(Cell $o)`` is cloned | $res |")
+    }
     $md.Add('')
 
     function Add-Section([string]$title, [string]$intro, [object[]]$items) {
@@ -401,6 +438,7 @@ if ($Report) {
     Add-Section 'Problems' '' @($fLayout + $fAccess + $fRemote | Where-Object Level -eq 'error')
     Add-Section 'Only on this machine' ("Work that would be lost with this machine$(if (-not $Online) { ' (commits compared with the state of the last fetch)' }).") $fLocal
     Add-Section 'Behind the remote' 'Nothing is lost; a fetch/pull brings them up to date.' $fOutdated
+    if ($GitHubOwner) { Add-Section 'On GitHub, not cloned here' "Clone with ``git clone git@github.com:<owner>/<repo>.git $Root\github.com\<owner>\<repo>``." $fMissing }
     Add-Section 'Host folders: not a repository' '' $fOutside
     Add-Section 'Notes' '' @($fNotes + @($fLayout | Where-Object Level -ne 'error'))
 
