@@ -299,6 +299,10 @@ Two ways to open it, and the page is never copied (the chart library is served b
 - or open `viewer.html` from disk and drop a `Steuererklärungen.json` on it; everything shows, except
   the links (a page from disk may not open other files).
 
+Any web server can carry a copy: `viewer.html`, the libraries beside it and the data as `daten.json`. A `stand`
+(an ISO date and time) at the top of that file is shown in place of "fresh from the YAML files". Such a copy
+holds every number of the returns: only behind HTTPS and a login.
+
 An item that belongs to another cluster than its section's -- a home-office allowance filed among the
 further expenses, as it had to be until 2022 -- says so with `kategorie: homeoffice`. Any other `kategorie`
 is a free label for the tab "Kategorien": every year's money by category, in the return or beside it.

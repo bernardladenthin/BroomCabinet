@@ -157,7 +157,8 @@ document.addEventListener("dragleave", () => $("laden").classList.remove("ueber"
 document.addEventListener("drop", e => { e.preventDefault(); $("laden").classList.remove("ueber"); e.dataTransfer.files[0] && datei_lesen(e.dataTransfer.files[0]); });
 if (location.protocol.startsWith("http")) {
   fetch("daten.json", { cache: "no-store" }).then(r => r.json())
-    .then(d => zeigen(d, "frisch aus den YAML-Dateien (pytaxde --anzeigen)"))
+    .then(d => zeigen(d, d.stand ? `Stand: ${new Date(d.stand).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}`   /* a published copy */
+      : "frisch aus den YAML-Dateien (pytaxde --anzeigen)"))
     .catch(e => { $("laden").hidden = false; $("quelle").textContent = `daten.json nicht ladbar: ${e}`; });
 } else {
   $("laden").hidden = false;
@@ -273,6 +274,7 @@ function raster(zeilen, spalten, { gruppen = [], hoehe = 480, ...opt } = {}) {
   const id = `ec${++diagrammNr}`;
   RASTER.set(id, el => {
     const t = new Tabulator(el, { data: zeilen, columns: spalten.map(({ gruppensumme, ...c }) => c), layout: "fitDataStretch", maxHeight: hoehe, placeholder: "keine Zeilen",
+      renderVertical: "basic",      /* the virtual renderer and maxHeight call each other without end (Tabulator 6.3.1) */
       columnCalcs: "both", groupBy: gruppen.length ? gruppen[0][0] : false, groupStartOpen: true,
       groupHeader: (wert, n, daten) => {
         const g = spalten.find(s => s.gruppensumme);
