@@ -27,6 +27,9 @@ after `-MaxDepth` levels (default 4). For every repository, `Update-GitRepos.ps1
 A failing repository does not stop the run; the ones with errors, and every
 branch whose upstream is gone, are listed at the end.
 
+With `-SyncForks` it first fast-forwards your forks on GitHub to the repository they
+were forked from, so the pull already brings the new commits, see [Forks](#forks).
+
 | File | Purpose |
 |------|---------|
 | `Update-GitRepos.ps1` | The script (Windows PowerShell 5.1 or PowerShell 7). |
@@ -39,6 +42,8 @@ branch whose upstream is gone, are listed at the end.
 ```bat
 run_UpdateGitRepos.bat                       all repos of the clone tree (<root>\github.com\<owner>\BroomCabinet -> <root>, e.g. X:\git)
 run_UpdateGitRepos.bat -WhatIf               dry run: show what would happen
+run_UpdateGitRepos.bat -SyncForks            also bring your GitHub forks up to date
+run_UpdateGitRepos.bat -SyncForks -WhatIf    show which forks are behind, change nothing
 run_UpdateGitRepos.bat -Root D:\src          a different folder
 run_UpdateGitRepos.bat -Root D:\src -MaxDepth 1   only repositories directly below D:\src
 ```
@@ -75,6 +80,20 @@ agent it returns at once; automation can still call the `.ps1` directly.
   or rebase-merged, but a remote branch can also be deleted unmerged. The run
   names each one (and says so when it is the checked-out branch, whose pull is
   then skipped); check the PR before deleting it with `git branch -D`.
+
+## Forks
+
+`-SyncForks` is opt-in because it changes repositories on GitHub. It needs the
+GitHub CLI (`gh auth login`); no `upstream` remote is needed, GitHub knows the
+original. For every clone whose `origin` is a fork on github.com you can push to:
+
+* Only the **default branch** is moved, to the head of the original's default
+  branch (the names may differ). Other branches, such as PR branches, stay.
+* **Fast-forward only**, enforced by GitHub (`force=false`). A fork with commits
+  of its own on the default branch is not touched; if it is also behind the
+  original, it is listed at the end.
+* Clones of other people's repositories, wikis and archived forks are skipped. Forks
+  without a local clone are not seen.
 
 ## Layout check
 

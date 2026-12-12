@@ -8,14 +8,18 @@
 #   2. delete local branches already merged into the default branch (git branch -d)
 #   3. list local branches whose upstream is gone (deleted on the remote); never deletes them
 #   4. git gc, pack only: no reflog expiry, no pruning of unreachable objects
-# Usage: Update-GitRepos.ps1 [-Root <folder>] [-MaxDepth <n>] [-WhatIf]
+# With -SyncForks, before step 1: fast-forward the default branch of your GitHub forks to
+# the repository they were forked from (needs the GitHub CLI, gh).
+# Usage: Update-GitRepos.ps1 [-Root <folder>] [-MaxDepth <n>] [-SyncForks] [-WhatIf]
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
     # Folder below which repositories are searched.
     [string]$Root = (Get-Location).Path,
     # How many folder levels below -Root are searched (host\owner\repo is 3).
-    [int]$MaxDepth = 4
+    [int]$MaxDepth = 4,
+    # Also fast-forward your GitHub forks to their original. Changes the forks on GitHub.
+    [switch]$SyncForks
 )
 
 # Never delete these, even when merged.
@@ -52,9 +56,60 @@ function Find-GitRepos([string]$Dir, [int]$Depth) {
     }
 }
 
+# One GET request to the GitHub API; a failed one (server errors happen) is tried once more.
+# The caller checks $LASTEXITCODE.
+function Get-GitHub([string]$Path, [string]$Jq) {
+    $out = gh api $Path --jq $Jq 2>$null
+    if ($LASTEXITCODE -ne 0) { Start-Sleep -Seconds 2; $out = gh api $Path --jq $Jq 2>$null }
+    $out
+}
+
+# Fast-forward the default branch of a fork on GitHub to its original. Returns $false on an
+# error; a repository that is no fork, or not yours to push to, is skipped silently.
+function Sync-Fork([string]$Dir, [string]$RepoName) {
+    $url = git -C $Dir config --get remote.origin.url
+    if ($url -notmatch '^(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)([^/]+)/([^/]+?)(?:\.git)?/?$') { return $true }
+    $owner = $Matches[1]
+    $fork  = "$owner/$($Matches[2])"
+    if ($fork -like '*.wiki') { return $true }   # a wiki is no repository for the API
+
+    $info = Get-GitHub "repos/$fork" '[.fork and .permissions.push and (.archived | not), .default_branch, .parent.full_name, .parent.default_branch] | @tsv'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "GitHub did not answer for $fork"; return $false }
+    $isFork, $branch, $parent, $parentBranch = $info -split "`t"
+    if ($isFork -ne 'true') { return $true }
+    if (-not $parent) { Write-Warning "$fork is a fork, but its original is gone"; return $true }
+
+    # base_commit is the head of the original, the commit the fork is moved to.
+    $cmp = Get-GitHub "repos/$parent/compare/$parentBranch...${owner}:${branch}?per_page=1" '[.ahead_by, .behind_by, .base_commit.sha] | @tsv'
+    if ($LASTEXITCODE -ne 0) { Write-Warning "$fork could not be compared with $parent"; return $false }
+    $ahead, $behind, $sha = $cmp -split "`t"
+
+    if ([int]$ahead -gt 0) {
+        Write-Host "fork has $ahead own commit(s) on $branch, $behind behind $parent - not synced" -ForegroundColor DarkGray
+        if ([int]$behind -gt 0) { $script:diverged += "${RepoName}: $branch $ahead ahead, $behind behind $parent" }
+        return $true
+    }
+    if ([int]$behind -eq 0) { return $true }
+    if (-not $PSCmdlet.ShouldProcess("$fork ($branch) on GitHub", "fast-forward $behind commit(s) to $parent")) { return $true }
+
+    # force=false: GitHub itself refuses anything but a fast-forward. "gh repo sync" is not
+    # used because it needs the same branch name on both sides.
+    gh api --method PATCH "repos/$fork/git/refs/heads/$branch" -f "sha=$sha" -F force=false --silent
+    if ($LASTEXITCODE -ne 0) { Write-Warning "$fork could not be fast-forwarded to $parent"; return $false }
+    Write-Host "fork synced: $branch +$behind from $parent" -ForegroundColor Green
+    return $true
+}
+
+if ($SyncForks) {
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw '-SyncForks needs the GitHub CLI (gh), which was not found.' }
+    gh auth status --hostname github.com *> $null
+    if ($LASTEXITCODE -ne 0) { throw '-SyncForks: gh is not logged in to github.com (gh auth login).' }
+}
+
 $Root   = (Resolve-Path -LiteralPath $Root).Path
 $failed = @()
 $gone   = @()
+$diverged = @()
 $repos  = @(Find-GitRepos $Root 1)
 if (-not $repos) { Write-Host "No git repositories found below $Root"; return }
 
@@ -71,6 +126,10 @@ foreach ($repo in $repos) {
     if ($LASTEXITCODE -ne 0 -or -not $base) { $base = 'HEAD' }
     $default = $base -replace '^origin/', ''
     $keep = $protected + $default
+
+    # --- 0. sync the fork on GitHub (-SyncForks) ----------------------------
+    # First, so that the pull below already brings the new commits.
+    if ($SyncForks -and -not (Sync-Fork $dir $repoName)) { $ok = $false }
 
     # --- 1. fetch + pull ---------------------------------------------------
     if ($PSCmdlet.ShouldProcess($repoName, 'git fetch + pull')) {
@@ -143,6 +202,10 @@ foreach ($repo in $repos) {
 Write-Host ''
 Write-Host "Done: $($repos.Count) repositories." -ForegroundColor Green
 if ($failed) { Write-Host "With errors: $($failed -join ', ')" -ForegroundColor Yellow }
+if ($diverged) {
+    Write-Host 'Forks with own commits that are behind their original (not synced - rebase or merge by hand):' -ForegroundColor Yellow
+    $diverged | ForEach-Object { Write-Host "  $_" }
+}
 if ($gone) {
     Write-Host 'Upstream gone (not deleted - check the merge, then git branch -D):' -ForegroundColor Yellow
     $gone | ForEach-Object { Write-Host "  $_" }
