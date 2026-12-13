@@ -21,7 +21,13 @@ from taxde.kontoauszug import Buchung, csv_buchungen, pdf_buchungen, zahl
 from taxde.regeln import regeln
 from taxde.rechner import Rechner
 
-R = regeln(2026)
+R = None      # the rules of 2026, see setUpModule
+
+
+def setUpModule():
+    """Not at import: the rules are a YAML file, and `--help` must work without PyYAML."""
+    global R
+    R = regeln(2026)
 
 
 def hh(block, **weitere):

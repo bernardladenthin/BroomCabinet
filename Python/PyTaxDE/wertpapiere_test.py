@@ -21,7 +21,15 @@ from taxde.haushalt import haushalt
 from taxde.kontoauszug import Buchung
 from taxde.regeln import regeln
 
-R = regeln(2026)
+R = None      # the rules of 2026, see setUpModule
+
+
+def setUpModule():
+    """Not at import: the rules are a YAML file, and `--help` must work without PyYAML."""
+    global R
+    R = regeln(2026)
+
+
 CFG = {
     "belege": ["*.pdf"],
     "arten": {"Abrechnung Kauf": "kauf", "Abrechnung Verkauf": "verkauf", "Ertrag": "ertrag"},
