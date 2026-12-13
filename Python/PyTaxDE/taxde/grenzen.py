@@ -30,5 +30,12 @@ RUNDUNG_BANK = D("0.05")               # the bank rounds each settlement on its 
 NOTE_BUCHUNG_TAGE = 21                 # a contract note and its account booking (YAML `tage:`): a note redone
                                        # after a cancellation is booked late
 
+# regular receipts (taxde/regelmaessig.py)
+BELEG_FRIST_TAGE = 14                  # so long after the month it is due a receipt or a booking may still arrive
+BELEG_RAND_TAGE = 10                   # a surplus item this near an empty period fills it, per month of the cycle ...
+BELEG_RAND_TAGE_HOECHSTENS = 45        # ... but at most so many days
+BELEG_ABSTAND_TAGE = 40                # without a cycle: a booking and its receipt lie at most this far apart
+AUSZUG_RAND_TAGE = 10                  # the last booking of a statement may lie this long before the end of its month
+
 # todos (taxde/todos.py)
 TODO_BALD_TAGE = 14                    # an open todo due within this many days is marked as due soon

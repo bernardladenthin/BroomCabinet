@@ -184,6 +184,12 @@ def _bis(buchungen) -> str:
     return d.isoformat() if d else ""
 
 
+def _von(buchungen) -> str:
+    """The date of the first booking, ISO, or ""."""
+    d = min((b.datum for b in buchungen), default=None)
+    return d.isoformat() if d else ""
+
+
 def einlesen(konten: list, basis, jahr: int, h):
     """Reads every account's statements into h.buchungen (only the bookings of `jahr`) and h.konten."""
     for k in konten:
@@ -202,7 +208,8 @@ def einlesen(konten: list, basis, jahr: int, h):
             for p in liste:
                 alt, neu, b = pdf_buchungen(pdf_text(p), k["pdf"], name, p.name)
                 summe = sum((x.betrag for x in b), D("0"))
-                a = {"datei": p.name, "alter_saldo": alt, "neuer_saldo": neu, "buchungen": len(b), "summe": summe, "bis": _bis(b)}
+                a = {"datei": p.name, "alter_saldo": alt, "neuer_saldo": neu, "buchungen": len(b), "summe": summe,
+                     "von": _von(b), "bis": _bis(b)}
                 if alt is not None and neu is not None and alt + summe != neu:
                     h.befunde.append(f"Konto {name}: {p.name}: alter Saldo {fmt(alt)} + {len(b)} Buchungen "
                                      f"({fmt(summe)}) ergibt {fmt(alt + summe)} €, nicht den neuen Saldo {fmt(neu)} € "
@@ -225,7 +232,8 @@ def einlesen(konten: list, basis, jahr: int, h):
                 b, bef, saldo = csv_buchungen(p, k["csv"], name)
                 h.befunde += bef
                 info["auszuege"].append({"datei": p.name, "buchungen": len(b), "summe": sum((x.betrag for x in b), D("0")),
-                                         "neuer_saldo": saldo, "geht_auf": not bef and saldo is not None, "bis": _bis(b)})
+                                         "alter_saldo": b[0].saldo_vorher if b else None, "neuer_saldo": saldo,
+                                         "geht_auf": not bef and saldo is not None, "von": _von(b), "bis": _bis(b)})
                 if b and b[0].saldo_vorher is not None and "saldo_anfang" not in info:
                     info["saldo_anfang"] = b[0].saldo_vorher
                 ende = saldo if saldo is not None else ende

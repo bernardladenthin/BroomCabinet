@@ -28,6 +28,9 @@ year, and so the two can be checked against each other.
            bauteile: [{bezeichnung: Dach, kosten: 15000, jahre: 50}]}
       vermoegen:          # what is owned (positive) and owed (negative), each with its own date
         - {bezeichnung: Tagesgeld, typ: konto, stand: 2026-12-31, betrag: 2500, anfang: 2100}
+      anwartschaften:     # a pension promised, per month: shown with its receipt, never part of the wealth
+        - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02,
+           belege: ["Renteninformation 2026.pdf"]}
       kredite:            # a loan: its balance at a date, its rate, the interest -- projected to its end
         - {bezeichnung: Baudarlehen, restschuld: 150000, stand: 2026-01-01, rate: 900, zinssatz: 0.025,
            ende: 2043-06, sondertilgungen: [{datum: 2026-07-01, betrag: 5000}],
@@ -115,6 +118,7 @@ class Haushalt:
     gruppen: dict = field(default_factory=dict)           # kategorie -> gruppe
     bauteile: list = field(default_factory=list)          # (reserve, sum per month of its parts, the reserve per month)
     vermoegen: list = field(default_factory=list)         # dicts
+    anwartschaften: list = field(default_factory=list)    # dicts: pensions promised, per month
     kredite: list = field(default_factory=list)           # dicts with the projection
     freistellung: list = field(default_factory=list)      # dicts
     konten: list = field(default_factory=list)            # dicts: statements read, balances
@@ -208,6 +212,20 @@ def _vermoegen(p: dict, jahr: int, h: Haushalt) -> dict:
     if st.year < jahr:
         h.befunde.append(f"Vermögen {name}: Stand {tag(st)} ist älter als das Jahr {jahr}")
     return v
+
+
+def _anwartschaft(p: dict) -> dict:
+    """A pension promised: what is reached so far and what it would be at its beginning, per month."""
+    name = p.get("bezeichnung") or "?"
+    unbekannt = set(p) - {"bezeichnung", "stand", "erreicht", "hochgerechnet", "ab", "notiz", "belege"}
+    if unbekannt:
+        raise ValueError(f"haushalt.anwartschaften: {name}: unbekannte Angabe {', '.join(sorted(unbekannt))}")
+    if "stand" not in p or not ("erreicht" in p or "hochgerechnet" in p):
+        raise ValueError(f"haushalt.anwartschaften: {name}: stand und erreicht oder hochgerechnet fehlen (Euro im Monat)")
+    return {"bezeichnung": name, "stand": datum(p["stand"]).isoformat(),
+            **{k: cent(dec(p[k])) if k in p else None for k in ("erreicht", "hochgerechnet")},
+            "ab": text_monat(monat(p["ab"])) if p.get("ab") else "", "notiz": str(p.get("notiz") or ""),
+            "belege": als_liste(p.get("belege"))}
 
 
 def _monate_bis(a: date, b: date) -> int:
@@ -380,20 +398,8 @@ def _freistellung(liste: list, regeln, zusammen: bool, h: Haushalt):
 
 
 # ------------------------------------------------------------------ the whole block
-def haushalt(daten: dict, regeln, basis=None, abschnitte=(), pfad=None) -> Haushalt:
-    """The `haushalt:` block of a return as a Haushalt, or None. `basis`: the folder the statements are
-    relative to (as the receipts); `abschnitte`: the return's sections, for `abgleich:`; `pfad`: the YAML file,
-    for `vorjahr:`."""
-    d = daten.get("haushalt")
-    if not d:
-        return None
-    if not isinstance(d, dict):
-        raise ValueError("haushalt: muss ein Block sein (vertraege:, schaetzungen:, vermoegen: ...)")
-    unbekannt = set(d) - {"gruppen", "vertraege", "schaetzungen", "ruecklagen", "vermoegen", "kredite",
-                          "freistellungsauftraege", "konten", "regeln", "abgleich", "stand", "vorjahr", "wertpapiere"}
-    if unbekannt:
-        raise ValueError(f"haushalt: unbekannte Angabe {', '.join(sorted(unbekannt))}")
-    jahr = int(daten["jahr"])
+def _plan_und_konten(d: dict, basis, jahr: int) -> Haushalt:
+    """The plan and the bookings of the statements, classified."""
     h = Haushalt(jahr, gruppen={str(k): str(v) for k, v in (d.get("gruppen") or {}).items()})
     stand = monat(d["stand"]) if d.get("stand") else (jahr, 12)
     h.stand = text_monat(stand)
@@ -405,9 +411,33 @@ def haushalt(daten: dict, regeln, basis=None, abschnitte=(), pfad=None) -> Haush
                 _bauteile(p, z, h)
     for p in d.get("vermoegen") or []:
         h.vermoegen.append(_vermoegen(p, jahr, h))
+    h.anwartschaften = [_anwartschaft(p) for p in d.get("anwartschaften") or []]
     if d.get("konten"):
         einlesen(d["konten"], basis, jahr, h)
         zuordnen(h, d.get("regeln") or [])
+    return h
+
+
+def konten_lesen(daten: dict, basis) -> Haushalt:
+    """Only the plan and the classified bookings of a return, for taxde/regelmaessig.py."""
+    return _plan_und_konten(daten["haushalt"], basis, int(daten["jahr"]))
+
+
+def haushalt(daten: dict, regeln, basis=None, abschnitte=(), pfad=None) -> Haushalt:
+    """The `haushalt:` block of a return as a Haushalt, or None. `basis`: the folder the statements are
+    relative to (as the receipts); `abschnitte`: the return's sections, for `abgleich:`; `pfad`: the YAML file,
+    for `vorjahr:`."""
+    d = daten.get("haushalt")
+    if not d:
+        return None
+    if not isinstance(d, dict):
+        raise ValueError("haushalt: muss ein Block sein (vertraege:, schaetzungen:, vermoegen: ...)")
+    unbekannt = set(d) - {"gruppen", "vertraege", "schaetzungen", "ruecklagen", "vermoegen", "anwartschaften", "kredite",
+                          "freistellungsauftraege", "konten", "regeln", "abgleich", "stand", "vorjahr", "wertpapiere"}
+    if unbekannt:
+        raise ValueError(f"haushalt: unbekannte Angabe {', '.join(sorted(unbekannt))}")
+    jahr = int(daten["jahr"])
+    h = _plan_und_konten(d, basis, jahr)
     if d.get("wertpapiere"):
         wertpapiere(d["wertpapiere"], basis, jahr, h)
     for p in d.get("kredite") or []:
@@ -546,6 +576,7 @@ def anzeige(h: Haushalt) -> dict:
                    for z in h.zeilen],
         "bauteile": h.bauteile,
         "vermoegen": h.vermoegen,
+        **({"anwartschaften": h.anwartschaften} if h.anwartschaften else {}),
         "kredite": h.kredite,
         "freistellung": h.freistellung,
         "konten": h.konten,

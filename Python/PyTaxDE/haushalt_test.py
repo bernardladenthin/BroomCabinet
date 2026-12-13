@@ -75,6 +75,16 @@ class Plan(unittest.TestCase):
         self.assertIn("mehr als 15 % auseinander", h.befunde[0])               # against 166.67 a month
 
 
+class Anwartschaften(unittest.TestCase):
+    def test_shown_but_no_wealth(self):
+        h = hh({"anwartschaften": [{"bezeichnung": "Rente", "stand": "2026-02-14", "erreicht": 820.15, "ab": "2045-02"}]})
+        self.assertEqual(h.anwartschaften[0], {"bezeichnung": "Rente", "stand": "2026-02-14", "erreicht": D("820.15"),
+                                               "hochgerechnet": None, "ab": "2045-02", "notiz": "", "belege": []})
+        self.assertEqual(summen(h)["vermoegen"]["netto"], 0)
+        with self.assertRaises(ValueError):
+            hh({"anwartschaften": [{"bezeichnung": "Rente", "stand": "2026-02-14"}]})
+
+
 class Kredit(unittest.TestCase):
     def test_schedule_by_hand(self):
         plan = tilgungsplan(D("1000"), date(2026, 1, 1), D("300"), D("0.06"))

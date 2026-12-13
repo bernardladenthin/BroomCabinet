@@ -229,6 +229,49 @@ def belege_zeigen(yaml, basis=None, name=None) -> int:
     return 1 if fehlt or nur_kommentar else 0
 
 
+# ------------------------------------------------------------------ regular receipts
+def regelmaessig_zeigen(ordner, jahre=(), details=False, kurz=False) -> int:
+    """`Regelmäßige Belege.yaml`: what is due and missing, the latest first; with --details also what is still to
+    come this year, the exceptions and the contracts without an entry; `kurz`: only the count. 1 if something is
+    missing, 2 if the file is wrong."""
+    from taxde import regelmaessig as rm
+    try:
+        ergebnis = rm.auswerten(ordner)
+    except Exception as fehler:                             # whatever is wrong is named, and --alles goes on
+        print(f"{rm.DATEI}: FEHLER {fehler if isinstance(fehler, ValueError) else f'{type(fehler).__name__}: {fehler}'}")
+        return 2
+    if ergebnis is None:
+        print(f"keine {rm.DATEI} in {rm.datei(ordner).parent}")
+        return 0
+    (liste, ohne), heute = ergebnis, date.today()
+    fehlt = rm.fehlende(liste, heute, jahre)
+    befunde = [(e, b) for e in liste for b in e.befunde]
+    print(f"{rm.DATEI}: {mehrzahl(len(liste), 'Eintrag', 'Einträge')}, {len(fehlt)} fehlen, "
+          f"{mehrzahl(len(befunde), 'Befund', 'Befunde')}" + (" (einzeln: --regelmaessig)" if kurz and (fehlt or befunde) else ""))
+    if kurz:
+        return 1 if fehlt else 0
+    for x in sorted(fehlt, key=lambda x: x[1].faellig, reverse=True):
+        print(f"  FEHLT  {rm.fehlt_text(*x)}")
+    for e, b in befunde:
+        print(f"  BEFUND  {e.bezeichnung}: {b}")
+    if details:
+        for e in liste:
+            zustaende = [(z, rm.zustand(e, z, heute)) for z in e.zeitraeume if not jahre or z.jahr in jahre]
+            teile = []
+            for nr, was in enumerate(("Belege", "Buchungen")):
+                gefragt = [s[nr] for _, s in zustaende if s[nr] not in ("", "offen")]
+                if gefragt:
+                    teile.append(f"{gefragt.count('da')} von {len(gefragt)} {was}")
+            kommt = [z for z, s in zustaende if "offen" in s]
+            ausnahmen = sum(1 for _, s in zustaende if "ausgenommen" in s)
+            print(f"  {e.bezeichnung}: {', '.join(teile) or 'noch nichts fällig'}"
+                  + (f", {mehrzahl(ausnahmen, 'Ausnahme', 'Ausnahmen')}" if ausnahmen else "")
+                  + (f"; kommt noch: {', '.join(rm.zeitraum_text(e, z) for z in kommt)}" if kommt else ""))
+        if ohne:
+            print(f"  Verträge ohne Eintrag: {'; '.join(ohne)}")
+    return 1 if fehlt else 0
+
+
 # ------------------------------------------------------------------ links and paths in the notes
 def verweise_zeigen(md, name=None) -> int:
     from taxde.verweise import verweise, verweise_pruefen
@@ -273,6 +316,8 @@ def json_schreiben(ordner, nur=None) -> int:
 def ordner_modus(a) -> int:
     from taxde import gesamt
     ordner = Path(a.pfad)
+    if a.regelmaessig and not a.alles:                  # also for years without a return
+        return regelmaessig_zeigen(ordner, a.jahr or (), a.details)
     yamls = gesamt.finde_yamls(ordner)
     if a.jahr:
         yamls = [y for y in yamls if int(laden(y)["jahr"]) in set(a.jahr)]
@@ -360,11 +405,15 @@ def alles(a, ordner, yamls) -> int:
     for y in yamls:
         try:
             todos = todos_lesen(laden(y).get("todos"))
-        except ValueError as fehler:                       # the self-test above names it as the return's error
-            print(f"  {gesamt.schluessel(y, ordner)}: {fehler}")
+        except ValueError as grund:                        # the self-test above names it as the return's error
+            print(f"  {gesamt.schluessel(y, ordner)}: {grund}")
             continue
         if todos:
             todos_zeigen(todos, False, gesamt.schluessel(y, ordner))
+    from taxde import regelmaessig
+    if regelmaessig.datei(ordner).exists():             # like the todos a hint: the return itself is in order
+        schritt("Regelmäßige Belege")
+        regelmaessig_zeigen(ordner, a.jahr or (), kurz=True)
     if a.mit_tests:
         schritt("Tests der Bibliothek (mit dem Privacy-Abgleich gegen diesen Ordner)")
         fehler += bibliothek_testen(ordner)
@@ -384,6 +433,9 @@ def main(argv=None):
     ap.add_argument("--belege", action="store_true", help="nur prüfen, ob alle Belege existieren")
     ap.add_argument("--verweise", action="store_true",
                     help="prüfen, ob jeder Link und Pfad der Notizen (*.md) existiert; bei einer YAML: ihre .md")
+    ap.add_argument("--regelmaessig", action="store_true",
+                    help="Ordner: welche regelmäßigen Belege und Buchungen fehlen (Regelmäßige Belege.yaml); "
+                         "Exit 1, wenn etwas fehlt, 2 bei einem Fehler in der Datei")
     ap.add_argument("--basis", help="Ordner, gegen den Belege aufgelöst werden (Standard: Ordner der YAML-Datei)")
     ap.add_argument("--json", action="store_true", help="Ergebnis in Steuererklärungen.json übernehmen")
     ap.add_argument("--pruefen", action="store_true",
@@ -406,6 +458,9 @@ def main(argv=None):
         return ordner_modus(a)
     if a.belege:
         return belege_zeigen(a.pfad, a.basis)
+    if a.regelmaessig:
+        from taxde.gesamt import finde_gesamt
+        return regelmaessig_zeigen(finde_gesamt(a.pfad), [int(laden(a.pfad)["jahr"])], a.details)
     if a.verweise:
         md = Path(a.pfad).with_suffix(".md")
         if not md.exists():
