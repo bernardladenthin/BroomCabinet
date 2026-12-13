@@ -32,12 +32,14 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/posten.py` | the forms an item can take (fixed, monthly, count × price, telecom 20 %, commute, ...) |
 | `taxde/arbeitstage.py` | working days in Berlin, to check office and home-office days |
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
+| `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
+| `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
 | `example/` | three **fictitious** returns with randomly drawn amounts, and their accepted result `Steuererklärungen.json` |
 | `taxde_test.py` | the rules one by one, every expected figure worked out in a comment |
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
-| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py` | the household with its accounts, securities, todos and regular receipts: fictitious contracts, statements and files |
+| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
 | `privacy_test.py` | refuses drive letters, home directories, e-mail addresses, tax numbers, tax IDs and IBANs in this project; given the folder of your real returns, also every word and number of them |
 
 Needs PyYAML (`requirements.txt`); everything else is the standard library. `--help` and the tests'
@@ -54,6 +56,7 @@ imports work without it.
     python pytaxde.py example --pruefen [--jahr 2025]          the self-test of all returns, or of some years
     python pytaxde.py example --json [--jahr 2025]             write Steuererklärungen.json, or only those years' blocks
     python pytaxde.py <folder> --regelmaessig [--details]      regular receipts and bookings that are missing
+    python pytaxde.py example --export                         the household's books as Beancount and XBRL, checked
     python pytaxde.py example --verweise                       the notes (*.md) beside the returns: links and paths
     python pytaxde.py example --anzeigen                       the viewer in the browser
     python pytaxde.py example --alles [--json] [--mit-tests] [--anzeigen]
@@ -427,6 +430,44 @@ covers when one debit pays several); `--jahr` limits it to some years.
 In the viewer the tab **Regelmäßig** shows a year as a table of months, with the receipts as links, and every booking in
 the tab Haushalt carries the receipts found for it. All of this depends on the day, so it is never part of the self-test,
 and `--alles` only counts it, as a hint.
+
+## The household as books: Beancount and XBRL
+
+`--export` writes the households of all years as one set of double-entry books into `Export/` beside
+`Steuererklärungen.json`, in two open formats; `--json` writes them along with the JSON, and `--alles` has them checked.
+All of it comes from the same data and has to reach the same net wealth in every year (`taxde/buchfuehrung.py`).
+One household per year: with the returns of two people for one year there is no export.
+
+| | [Beancount](https://github.com/beancount/beancount) `Haushalt.beancount` | [XBRL](https://www.xbrl.org/) `Haushalt.xbrl` with its taxonomy |
+|---|---|---|
+| holds | every booking with its statement, contract and rule | per year the balance sheet, income and spending by group, and what changed the net wealth |
+| checked by | `bean-check`: every entry sums up to zero, every statement's balance is met to the cent | [Arelle](https://github.com/Arelle/Arelle): valid XBRL 2.1, every sum adds up |
+| shown by | [Fava](https://github.com/beancount/fava): `fava Haushalt.beancount` | `arelleGUI` |
+
+The official XBRL taxonomies are made for companies, so the report brings its own small one, laid out like a balance
+sheet under the HGB. It is not an E-Bilanz and nothing to file.
+
+**What it is for: the gaps.** Double-entry books have to explain every cent of a year's change in net wealth:
+
+    change = saving (income - spending) + change in value (house, car, pension, depot) + open
+
+`open` is what the data do not explain, as `Eigenkapital:Offen` in Beancount, entries made up for it marked `!`:
+`Umbuchungen` (a transfer whose other account has no statements), `Bestand` (an account without statements whose
+balance changed, or something that appears or ends between two years), `Sparen`, `Kredite`, `NichtZugeordnet`, `OhneTyp` (an account that is read
+but not counted as wealth).
+A transfer to such an account and that account's higher balance cancel out, so the sum is the real gap.
+A missing or misread statement is no gap but an error: the next balance is not met, and the checks name it.
+
+Two things are booked differently from the household's own sums: what comes back from a saving contract is `Sparen`
+here, not income, and interest counts only if a booking paid it.
+
+The checking programs are optional; without them the files are written and the check is named as left out:
+
+    python -m venv <folder>
+    <folder>/Scripts/pip install beancount fava arelle-release        (bin/ instead of Scripts/ on Linux)
+    set PYTAXDE_WERKZEUGE=<folder>/Scripts                            where --export and --alles look, besides the PATH
+
+Every file in `Export/` is output and holds the whole household: keep it where the returns are.
 
 ## Your own returns stay with you
 

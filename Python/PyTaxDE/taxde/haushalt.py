@@ -570,6 +570,7 @@ def anzeige(h: Haushalt) -> dict:
                     "tilgung_monatlich": cent(z.tilgung_monatlich),
                     "monatlich_exakt": z.monatlich.quantize(D("0.000001")),   # for sums in the viewer: rounded only at the end
                     "zahlungsweg": z.zahlungsweg, "notiz": z.notiz, "grundlage": z.grundlage, "von": z.von, "bis": z.bis,
+                    **({"kredit": z.kredit} if z.kredit else {}),
                     "ist": {"anzahl": len(z.ist), "summe": sum((b.betrag for b in z.ist), D("0")),
                             "letzte": z.ist[-1].betrag if z.ist else None,
                             "letztes_datum": z.ist[-1].datum.isoformat() if z.ist else ""} if z.erkennen else None}

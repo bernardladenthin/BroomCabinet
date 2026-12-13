@@ -2463,6 +2463,7 @@
               "grundlage": "",
               "von": "",
               "bis": "",
+              "kredit": "Autokredit",
               "ist": {
                 "anzahl": 3,
                 "summe": -644.19,
@@ -2800,6 +2801,7 @@
               "vertrag": "Bausparvertrag",
               "regel": "",
               "umbuchung": false,
+              "art": "sparen",
               "gruppe": "vermoegensaufbau"
             },
             {
@@ -2930,6 +2932,7 @@
               "vertrag": "Bausparvertrag",
               "regel": "",
               "umbuchung": false,
+              "art": "sparen",
               "gruppe": "vermoegensaufbau"
             },
             {
@@ -3034,6 +3037,7 @@
               "vertrag": "Bausparvertrag",
               "regel": "",
               "umbuchung": false,
+              "art": "sparen",
               "gruppe": "vermoegensaufbau"
             },
             {
