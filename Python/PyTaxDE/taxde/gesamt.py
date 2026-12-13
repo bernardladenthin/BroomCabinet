@@ -262,7 +262,7 @@ def anzeige(e, daten, yaml: Path, ordner: Path, r) -> dict:
 def _haushalt_anzeige(h, basis: Path, ordner: Path) -> dict:
     from .haushalt import anzeige as haushalt_anzeige
     a = haushalt_anzeige(h)
-    for v in a["vermoegen"] + a["kredite"]:
+    for v in a["vermoegen"] + a.get("anwartschaften", []) + a["kredite"]:
         v["belege"] = [belegstatus(x, basis, ordner) for x in v.get("belege") or []]
     return a
 
@@ -329,10 +329,34 @@ def bauen(ordner, nur=None, alt=None) -> dict:
     for y in finde_yamls(ordner):
         k = schluessel(y, ordner)
         bloecke[k] = alte[k] if nur is not None and k not in nur and k in alte else block(y, ordner)
+    regelmaessig = _regelmaessig(ordner, bloecke)
     # through JSON once, so every block holds the same types whether it was computed or read
     bloecke = lesen(als_json(bloecke))
     return {"format": FORMAT, "erzeugt_von": "PyTaxDE", "erklaerungen": bloecke,
-            "uebergreifend": uebergreifend(bloecke)}
+            "uebergreifend": uebergreifend(bloecke), **regelmaessig}
+
+
+def _regelmaessig(ordner: Path, bloecke: dict) -> dict:
+    """What the folder's file of regular receipts asks for (taxde/regelmaessig.py); every booking in the blocks gets
+    the receipts found for it. {} without such a file."""
+    from . import regelmaessig as rm
+    buchungen = [((b.get("anzeige") or {}).get("haushalt") or {}).get("buchungen") or [] for b in bloecke.values()]
+    for liste in buchungen:
+        for x in liste:                                      # a block read from the stored file still has the old ones
+            x.pop("belege", None)
+    try:
+        ergebnis = rm.auswerten(ordner)
+        if ergebnis is None:
+            return {}
+        je_buchung, out = rm.belege_je_buchung(ergebnis[0], ordner), lesen(als_json(rm.anzeige(*ergebnis, ordner)))
+    except Exception as fehler:                              # must not hide the returns
+        return {"regelmaessig": {"fehler": f"{type(fehler).__name__}: {fehler}"}}
+    for liste in buchungen:
+        rest = {k: list(v) for k, v in je_buchung.items()}
+        for x in liste:
+            if (gefunden := rest.get(rm.schluessel(x))) and (dateien := gefunden.pop(0)):
+                x["belege"] = dateien
+    return {"regelmaessig": out}
 
 
 def lesen_datei(ordner):

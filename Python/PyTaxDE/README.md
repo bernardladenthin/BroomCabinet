@@ -31,11 +31,13 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/anzeige.py` | `--anzeigen`: serves the viewer on 127.0.0.1 with the data fresh from the YAML files and the receipts linked |
 | `taxde/posten.py` | the forms an item can take (fixed, monthly, count × price, telecom 20 %, commute, ...) |
 | `taxde/arbeitstage.py` | working days in Berlin, to check office and home-office days |
+| `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
 | `example/` | three **fictitious** returns with randomly drawn amounts, and their accepted result `Steuererklärungen.json` |
 | `taxde_test.py` | the rules one by one, every expected figure worked out in a comment |
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
+| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py` | the household with its accounts, securities, todos and regular receipts: fictitious contracts, statements and files |
 | `privacy_test.py` | refuses drive letters, home directories, e-mail addresses, tax numbers, tax IDs and IBANs in this project; given the folder of your real returns, also every word and number of them |
 
 Needs PyYAML (`requirements.txt`); everything else is the standard library. `--help` and the tests'
@@ -51,6 +53,7 @@ imports work without it.
     python pytaxde.py example                                  a folder: one line per return
     python pytaxde.py example --pruefen [--jahr 2025]          the self-test of all returns, or of some years
     python pytaxde.py example --json [--jahr 2025]             write Steuererklärungen.json, or only those years' blocks
+    python pytaxde.py <folder> --regelmaessig [--details]      regular receipts and bookings that are missing
     python pytaxde.py example --verweise                       the notes (*.md) beside the returns: links and paths
     python pytaxde.py example --anzeigen                       the viewer in the browser
     python pytaxde.py example --alles [--json] [--mit-tests] [--anzeigen]
@@ -329,6 +332,8 @@ haushalt:
   vermoegen:                     # what is owned and owed, each with its own date
     - {bezeichnung: Tagesgeld, typ: konto, stand: 2026-03-31, betrag: 4310.55}
   vorjahr: "Steuererklärung 2025.yaml"   # what is not valued again this year comes from there (kept once)
+  anwartschaften:                # pensions promised, per month; shown with their receipts, not part of the wealth
+    - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02}
   freistellungsauftraege:
     - {institut: Musterbank, betrag: 600, ertraege: 41.37}
   konten:                        # statements to read: any bank, as PDF (a pattern per line) or CSV (columns)
@@ -379,6 +384,49 @@ gains on shares and taxes are checked against the bank's annual tax certificate:
 bank's loss pots count it (a loss on a share only offsets gains on shares and is carried forward otherwise; accrued
 interest paid on a purchase is negative income), the taxes as the notes state them less what the bank refunds later
 on the account (`steuerbuchungen:`).
+
+## Regular receipts: what has to arrive, and what is missing
+
+Some receipts come again and again: twelve invoices and twelve debits a year, one statement every spring, a
+certificate that has to be fetched for the return. `Regelmäßige Belege.yaml`, beside `Steuererklärungen.json`, says
+once for all years what is expected; nothing is copied per year (`taxde/regelmaessig.py`, which describes every key):
+
+```yaml
+belege_ordner: "../.."            # what the patterns are relative to
+regelmaessige_belege:
+  - bezeichnung: Strom
+    gruppe: Energie
+    zyklus: monatlich
+    von: 2025-08
+    belege: ["Verträge/Strom/Rechnung_{jahr}-{monat}-{tag}*.pdf"]
+    buchung: {muster: "Stadtwerke"}
+  - bezeichnung: Kfz-Versicherung
+    zyklus: jährlich
+    monat: 4
+    von: 2020-04
+    belege: [{muster: "Kfz/*Rechnung*.pdf", betrag: 'Gesamtbetrag ([\d.,]+)'}]
+    buchung: {muster: "Versicherung AG", zweck: "AB-C-123"}
+    quelle: "Postfach im Kundenportal"
+    ausnahmen: [{zeitraum: 2021, fehlt: beleg, grund: "nie verschickt"}]
+```
+
+`python pytaxde.py <folder> --regelmaessig` names everything that is due and not there, the latest first, and exits with 1
+then (2: a mistake in the file):
+
+    FEHLT  Strom, 12/2026: Kontoauszug Girokonto, daher keine Buchung zu sehen
+    FEHLT  Strom, 11/2026: Beleg zu 61,00 € vom 06.11.2026, erwartet als Verträge/Strom/Rechnung_2026-11-TT*.pdf
+
+So a receipt that does not exist yet already has its pointer, and three cases stay apart: the receipt is missing, the
+booking is missing, or the statement that would show the booking is missing (the statements of all years are chained by
+their balances). An entry may ask for receipts only, for bookings only, or, without `zyklus:`, for a receipt to every
+booking found. Money coming back on the account does not count as a debit, and a second file of the same day not as the
+receipt of another month. Amounts read from the PDFs are compared with the bookings. `--details` adds a line per entry, what is
+still to come this year, and the contracts of the household without an entry (`vertraege:` names those an entry
+covers when one debit pays several); `--jahr` limits it to some years.
+
+In the viewer the tab **Regelmäßig** shows a year as a table of months, with the receipts as links, and every booking in
+the tab Haushalt carries the receipts found for it. All of this depends on the day, so it is never part of the self-test,
+and `--alles` only counts it, as a hint.
 
 ## Your own returns stay with you
 

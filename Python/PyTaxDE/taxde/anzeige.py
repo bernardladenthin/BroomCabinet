@@ -41,13 +41,20 @@ def _dateien(block: dict, schluessel: str) -> list:
         for p in ab["posten"]:
             for b in p["belege"]:
                 out += b["dateien"]
+    h = a.get("haushalt") or {}
+    for p in h.get("vermoegen", []) + h.get("anwartschaften", []) + h.get("kredite", []):
+        for b in p.get("belege") or []:
+            out += b["dateien"]
     return out
 
 
 def daten_mit_links(ordner):
     """The data as `--json` would write it, plus `links`: file -> its address on this server."""
     d = bauen(ordner)
-    dateien = sorted({f for k, b in d["erklaerungen"].items() for f in _dateien(b, k)})
+    dateien = {f for k, b in d["erklaerungen"].items() for f in _dateien(b, k)}
+    for e in (d.get("regelmaessig") or {}).get("eintraege") or []:
+        dateien |= {b["datei"] for z in e["zeitraeume"] for b in z["belege"]}
+    dateien = sorted(dateien)
     d["links"] = {rel: f"datei/{i}" for i, rel in enumerate(dateien)}
     return d, dateien
 

@@ -2665,8 +2665,10 @@
                   "datei": "kontoauszug-2026-girokonto.csv",
                   "buchungen": 25,
                   "summe": 4879.73,
+                  "alter_saldo": 1204.18,
                   "neuer_saldo": 6083.91,
                   "geht_auf": true,
+                  "von": "2026-01-02",
                   "bis": "2026-03-28"
                 }
               ],

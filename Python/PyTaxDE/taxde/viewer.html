@@ -92,6 +92,11 @@ ul.knapp { margin: 4px 0; padding-left: 18px; }
 .rang .spur { height: 10px; background: var(--bg); border-radius: 0 4px 4px 0; }
 .rang .spur b { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--s1); }
 .rang .wert { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.monate { min-width: 880px; table-layout: fixed; } .monate th:first-child { width: 220px; } .monate th { text-align: center; }
+.monate td { text-align: center; border-left: 1px solid var(--line); white-space: nowrap; padding: 4px 1px; }
+.monate td:first-child { text-align: left; border-left: 0; padding-left: 8px; white-space: normal; }
+.monate .badge { margin: 1px; padding: 1px 4px; text-decoration: none; }
+#p-regelmaessig > * + * { margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -113,6 +118,7 @@ ul.knapp { margin: 4px 0; padding-left: 18px; }
     <button role="tab" data-tab="erklaerungen" aria-selected="false">Erklärungen</button>
     <button role="tab" data-tab="posten" aria-selected="false">Posten</button>
     <button role="tab" data-tab="haushalt" aria-selected="false">Haushalt</button>
+    <button role="tab" data-tab="regelmaessig" aria-selected="false" hidden>Regelmäßig</button>
     <button role="tab" data-tab="kategorien" aria-selected="false">Kategorien</button>
     <button role="tab" data-tab="belege" aria-selected="false">Belege</button>
   </nav>
@@ -121,6 +127,7 @@ ul.knapp { margin: 4px 0; padding-left: 18px; }
   <div class="panel" id="p-erklaerungen" hidden></div>
   <div class="panel" id="p-posten" hidden></div>
   <div class="panel" id="p-haushalt" hidden></div>
+  <div class="panel" id="p-regelmaessig" hidden></div>
   <div class="panel" id="p-kategorien" hidden></div>
   <div class="panel" id="p-belege" hidden></div>
 </div>
@@ -167,7 +174,7 @@ if (location.protocol.startsWith("http")) {
 /* ------------------------------------------------------------ tabs */
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 function oeffnen(name) {
-  if (!tabs.some(t => t.dataset.tab === name)) name = "ueberblick";
+  if (!tabs.some(t => t.dataset.tab === name && !t.hidden)) name = "ueberblick";
   for (const t of tabs) {
     const an = t.dataset.tab === name;
     t.setAttribute("aria-selected", an);
@@ -215,6 +222,67 @@ function todo_tabelle(liste, baldTage, mitJahr) {
     `<tr><td>${todo_zustand(t, baldTage)}</td><td>${esc(t.text)}${t.notiz ? `<div class="sub">${esc(t.notiz)}</div>` : ""}</td>` +
     `<td>${esc(t.bereich)}</td>` + (mitJahr ? `<td>${t.jahr} <span class="sub">${esc(kurz(t.quelle))}</span></td>` : "") +
     `<td>${(t.belege || []).map(x => beleg(x, 3)).join("")}</td></tr>`));
+}
+/* regular receipts: the data holds facts, what is missing is decided here on the day (as taxde/regelmaessig.py, zustand()) */
+function regel_zustand(e, z) {
+  const heute = isoTag(new Date());
+  const lage = (gefragt, n, ausnahme) => n ? "da" : !gefragt || !z.erwartet ? "" : ausnahme ? "ausgenommen" : heute <= z.faellig ? "offen" : "fehlt";
+  const buchung = lage(e.mit_buchung, z.buchungen.length, z.ausnahme_buchung);
+  return { beleg: lage(e.mit_beleg, z.belege.length, z.ausnahme_beleg),
+    buchung: buchung === "fehlt" && z.auszug !== "da" ? (z.auszug ? "kein Auszug" : "") : buchung };
+}
+const REGEL_MARKE = { da: ["ok", "✓"], fehlt: ["cap", "✗"], "kein Auszug": ["warn", "?"], offen: ["muted", "…"], ausgenommen: ["muted", "–"] };
+function regel_marke(was, s, titel, href) {
+  if (!s) return "";
+  const [klasse, zeichen] = REGEL_MARKE[s], attr = `class="badge ${klasse}" title="${esc(titel)}"`;
+  return href ? `<a ${attr} href="${esc(href)}" target="_blank" rel="noopener">${was}${zeichen}</a>` : `<span ${attr}>${was}${zeichen}</span>`;
+}
+function regel_zelle(e, z) {
+  const s = regel_zustand(e, z), b = z.belege[0];
+  return regel_marke("B", s.beleg, `${z.text}: Beleg ${s.beleg}` + (b ? ` -- ${z.belege.map(x => x.datei.split("/").pop()).join(", ")}` : s.beleg === "ausgenommen" ? ` -- ${z.ausnahme_beleg}` : ` -- ${z.zeiger}, fällig bis ${deTag(z.faellig)}`),
+      b && D.links && D.links[b.datei]) +
+    regel_marke("€", s.buchung, `${z.text}: Buchung ${s.buchung}` + (z.buchungen.length ? ` -- ${z.buchungen.map(x => `${deTag(x.datum)} ${euro(x.betrag)}`).join(", ")}` : z.ausnahme_buchung && s.buchung === "ausgenommen" ? ` -- ${z.ausnahme_buchung}` : ""));
+}
+function regelmaessig_zeichnen(rm, jahr) {
+  let h = `<section><h2>Regelmäßige Belege</h2><p class="lede">Was laut <code>Regelmäßige Belege.yaml</code> immer wieder kommen muss und ob es da ist:
+    <b>B</b> der Beleg, <b>€</b> die Buchung im Kontoauszug. ✓ da · ✗ fehlt · ? der Kontoauszug fehlt, daher nicht prüfbar · … noch nicht fällig · – bewusst ausgenommen.</p></section>`;
+  if (rm.fehler) { $("p-regelmaessig").innerHTML = h + `<p><span class="badge cap">Fehler</span> ${esc(rm.fehler)}</p>`; return; }
+  const alle = rm.eintraege.flatMap(e => e.zeitraeume.map(z => ({ e, z, s: regel_zustand(e, z) })));
+  const jahre = [...new Set(alle.map(x => x.z.jahr))].sort((a, b) => a - b);
+  jahr = jahr || `${jahre.filter(j => j <= new Date().getFullYear()).pop() || ""}`;
+  const fehlt = alle.flatMap(({ e, z, s }) => [
+    ...(s.beleg === "fehlt" ? [{ was: "Beleg", name: z.zeiger }] : []),
+    ...(s.buchung === "fehlt" ? [{ was: "Buchung", name: z.konto }] : s.buchung === "kein Auszug" ? [{ was: "Kontoauszug", name: z.konto }] : [])
+  ].map(x => ({ jahr: `${z.jahr}`, zeitraum: z.text, eintrag: e.bezeichnung, gruppe: e.gruppe, quelle: e.quelle, ...x })));
+  const befunde = rm.eintraege.flatMap(e => e.befunde.map(b => ({ eintrag: e.bezeichnung, befund: b })));
+  h += `<div class="tsum"><div class="kpi"><span>Einträge</span><b>${rm.eintraege.length}</b></div><div class="kpi"><span>Belege fehlen</span><b>${fehlt.filter(x => x.was === "Beleg").length}</b></div>
+    <div class="kpi"><span>Buchungen fehlen</span><b>${fehlt.filter(x => x.was === "Buchung").length}</b></div><div class="kpi"><span>ohne Kontoauszug</span><b>${fehlt.filter(x => x.was === "Kontoauszug").length}</b></div>
+    <div class="kpi"><span>Befunde</span><b>${befunde.length}</b></div></div>`;
+  h += jahrknoepfe("rm-jahre", jahre.map(j => [`${j}`, `${j}`]), jahr);
+  const MN = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+  const gruppen = [...new Set(rm.eintraege.map(e => e.gruppe))];
+  const zeilen = [];
+  for (const g of gruppen) {
+    const teil = rm.eintraege.filter(e => e.gruppe === g && e.zeitraeume.some(z => `${z.jahr}` === jahr));
+    if (teil.length && g) zeilen.push(`<tr><td colspan="13"><b>${esc(g)}</b></td></tr>`);
+    for (const e of teil) {
+      const zz = e.zeitraeume.filter(z => `${z.jahr}` === jahr);
+      const zellen = MN.map((_, m) => `<td>${zz.filter(z => z.monat === m + 1).map(z => regel_zelle(e, z)).join("<br>")}</td>`).join("");     /* each in the month it is due */
+      zeilen.push(`<tr><td>${esc(e.bezeichnung)}</td>${zellen}</tr>`);
+    }
+  }
+  h += `<div class="card"><h3>${esc(jahr)}</h3><div class="twrap"><table class="monate"><thead><tr><th></th>${MN.map(m => `<th>${m}</th>`).join("")}</tr></thead><tbody>${zeilen.join("")}</tbody></table></div></div>`;
+  h += falt(`Fehlt, alle Jahre (${fehlt.length})`, raster(fehlt, [sp.liste("Jahr", "jahr"), sp.text("Zeitraum", "zeitraum", 110), sp.liste("Gruppe", "gruppe"), sp.text("Eintrag", "eintrag", 260), sp.liste("fehlt", "was"),
+    sp.text("erwartet als / Konto", "name", 380), sp.text("Quelle", "quelle", 260)], { gruppen: [["eintrag", "Eintrag"], ["jahr", "Jahr"], ["was", "fehlt"]], initialSort: [{ column: "jahr", dir: "desc" }] }), true);
+  if (befunde.length) h += falt(`Befunde (${befunde.length})`, raster(befunde, [sp.liste("Eintrag", "eintrag"), sp.text("Befund", "befund", 700)]));
+  h += falt(`Alle Einträge mit Belegen und Buchungen · ${esc(jahr)}`, rm.eintraege.filter(e => e.zeitraeume.some(z => `${z.jahr}` === jahr)).map(e => falt(esc(e.bezeichnung),
+    (e.notiz ? `<p class="sub">${esc(e.notiz)}</p>` : "") + tabelle([["Zeitraum"], ["Stand"], ["Belege"], ["Buchungen"]], e.zeitraeume.filter(z => `${z.jahr}` === jahr).map(z =>
+      `<tr><td>${esc(z.text)}</td><td>${regel_zelle(e, z)}</td><td>${z.belege.map(b => link(b.datei) + (b.betrag === null ? "" : ` <span class="sub">${euro(b.betrag)}</span>`)).join("<br>")}</td>` +
+      `<td>${[...z.buchungen, ...z.gegenbuchungen].map(b => `${deTag(b.datum)} ${euro(b.betrag)} <span class="sub">${esc(b.text)}</span>`).join("<br>")}</td></tr>`)))).join(""));
+  if (rm.ohne_eintrag.length) h += falt(`Verträge ohne Eintrag (${rm.ohne_eintrag.length})`, `<ul class="knapp">${rm.ohne_eintrag.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`);
+  $("p-regelmaessig").innerHTML = h;
+  diagramme_zeichnen();
+  jahrknoepfe_binden("rm-jahre", j => regelmaessig_zeichnen(rm, j));
 }
 function falt(titel, inhalt, auf = false) {
   return `<details${auf ? " open" : ""}><summary>${titel}</summary><div class="inhalt">${inhalt}</div></details>`;
@@ -297,6 +365,9 @@ const sp = {      /* column kinds */
   zahl: (title, field) => ({ title, field, hozAlign: "right", sorter: "number", headerFilter: "input" }),
   datum: (title, field) => ({ title, field, sorter: "string", headerFilter: "input", width: 110 }),
 };
+/* a narrow cell: of a receipt that is one file only its name, the path is in the title */
+const belegspalte = { title: "Belege", field: "belege", headerSort: false, minWidth: 240,
+  formatter: c => (c.getValue() || []).map(y => y.gefunden && y.dateien.length === 1 ? `<div>${link(y.dateien[0])}</div>` : beleg(y, 2)).join("") };
 const kurzzahl = v => Math.abs(v) >= 1000 ? zahl.format(Math.round(v / 100) / 10) + " T" : zahl.format(v);
 /* bars per category (stacked if several series), optional step line for a cap or threshold per category */
 function balken({ kategorien, reihen, linie, linienArt, linienName, hoehe = 240 }) {
@@ -524,7 +595,7 @@ function render() {
     raster(posten.map(x => ({ jahr: String(x.jahr), abschnitt: x.ab, bezeichnung: x.p.bezeichnung, status: x.p.status || "", kategorie: x.p.kategorie || "",
       eintrag: x.p.eintrag, belege: x.p.belege })), [sp.liste("Jahr", "jahr"), sp.liste("Abschnitt", "abschnitt"), sp.text("Posten", "bezeichnung", 320),
       sp.liste("Status", "status"), sp.liste("Kategorie", "kategorie"), sp.geld("Eintrag", "eintrag", true, true),
-      { title: "Belege", field: "belege", headerSort: false, formatter: c => (c.getValue() || []).map(y => beleg(y, 2)).join("") }],
+      belegspalte],
       { gruppen: [["jahr", "Jahr"], ["abschnitt", "Abschnitt"], ["kategorie", "Kategorie"]], hoehe: 640, groupStartOpen: false,
         initialSort: [{ column: "jahr", dir: "desc" }] });
 
@@ -676,7 +747,8 @@ function render() {
         zuordnung: x.vertrag || x.regel }));
       h += falt(`Alle Buchungen (${bu.length}, ${a.nicht_zugeordnet.length} nicht zugeordnet)`, raster(bu, [sp.datum("Datum", "datum"), sp.liste("Monat", "monat"), sp.liste("Konto", "konto"),
         sp.geld("Betrag", "betrag", true, true), sp.text("Buchung", "text", 280), sp.liste("Gruppe", "gruppe"), sp.liste("Kategorie", "kategorie"), sp.liste("zugeordnet über", "art"),
-        sp.text("Vertrag / Regel", "zuordnung", 200), sp.text("Verwendungszweck", "zweck", 320)],
+        sp.text("Vertrag / Regel", "zuordnung", 200), sp.text("Verwendungszweck", "zweck", 320),
+        { title: "Belege", field: "belege", headerSort: false, formatter: c => (c.getValue() || []).map(link).join("<br>") }],
         { gruppen: [["monat", "Monat"], ["gruppe", "Gruppe"], ["kategorie", "Kategorie"], ["konto", "Konto"], ["art", "zugeordnet über"]], hoehe: 560, groupStartOpen: false }));
       h += falt(`Kontoauszüge (${a.konten.length} Konten)`, a.konten.map(k => `<h3>${esc(k.bezeichnung)}${k.saldo_anfang !== undefined ? ` · Saldo ${euro(k.saldo_anfang)} → ${euro(k.saldo_ende)}` : ""}</h3>` +
         raster(k.auszuege.map(x => ({ ...x, saldo: x.geht_auf ? "geht auf" : "geht nicht auf" })), [sp.text("Auszug", "datei", 320), sp.datum("bis", "bis"), sp.zahl("Buchungen", "buchungen"),
@@ -688,7 +760,10 @@ function render() {
     }
     h += falt(`Vermögen (${a.vermoegen.length})`, raster(a.vermoegen.map(v => ({ ...v, alt: +v.stand.slice(0, 4) < jahr ? "älter als das Jahr" : "" })),
       [sp.text("Posten", "bezeichnung", 280), sp.liste("Art", "typ"), sp.datum("Stand", "stand"), sp.liste("Hinweis", "alt"), sp.geld("Betrag", "betrag", true, true),
-        sp.geld("Veränderung", "veraenderung"), sp.text("Notiz", "notiz", 260)], { gruppen: [["typ", "Art"]] }));
+        sp.geld("Veränderung", "veraenderung"), sp.text("Notiz", "notiz", 260), belegspalte], { gruppen: [["typ", "Art"]] }));
+    if ((a.anwartschaften || []).length) h += falt(`Anwartschaften (${a.anwartschaften.length})`, `<p class="sub">Zugesagte Renten in Euro im Monat; sie zählen nicht zum Vermögen.</p>` +
+      raster(a.anwartschaften, [sp.text("Posten", "bezeichnung", 280), sp.datum("Stand", "stand"), sp.geld("erreicht / Monat", "erreicht", false), sp.geld("hochgerechnet / Monat", "hochgerechnet", false),
+        sp.text("ab", "ab", 90), sp.text("Notiz", "notiz", 300), belegspalte]));
     if (a.wertpapiere && a.wertpapiere.summen) {
       const w = a.wertpapiere, ws = w.summen;
       const steuern = (ws.kapest || 0) + (ws.soli || 0);
@@ -717,6 +792,11 @@ function render() {
     jahrknoepfe_binden("hh-jahre", haushalt_zeichnen);
   };
   haushalt_zeichnen(hh.length ? hh[hh.length - 1][0] : null);
+
+  /* regular receipts (Regelmäßige Belege.yaml): per year and entry what is there and what is missing */
+  const rm = D.regelmaessig;
+  tabs.find(x => x.dataset.tab === "regelmaessig").hidden = !rm;
+  if (rm) regelmaessig_zeichnen(rm); else $("p-regelmaessig").innerHTML = "";
 
   /* receipts of every return */
   h = `<section><h2>Belege</h2></section>`;
