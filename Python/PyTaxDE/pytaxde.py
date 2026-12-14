@@ -26,6 +26,8 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
                                                           --json writes them too
     python pytaxde.py D:\data\Steuer --gegenrechnung          the tax worked out again by GETTSIM, if installed
                                                           (taxde/gegenrechnung.py)
+    python pytaxde.py D:\data\Steuer --z3                     the books and returns as a tax auditor takes data over:
+                                                          tables with index.xml (taxde/export_z3.py)
     python pytaxde.py D:\data\Steuer --belegquote [25]        how much of the money a receipt stands for, and a sample of
                                                           bookings to look at by hand (taxde/belegquote.py)
     python pytaxde.py D:\data\Steuer --fehlerprobe [1000]     plants errors into a copy in memory and counts which of them
@@ -395,6 +397,36 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
     return code
 
 
+def z3_zeigen(ordner, jahre=()) -> int:
+    """Writes the books and the returns the way a tax auditor takes data over, reads them back and checks them."""
+    import shutil
+    from taxde import export, export_z3 as z3, gesamt
+    from taxde.buchfuehrung import NichtMoeglich, buecher
+    daten = gesamt.bauen(ordner)
+    try:
+        b = buecher(daten)
+    except NichtMoeglich as grund:
+        print(f"  nicht möglich: {grund}")
+        return 1
+    texte = z3.texte(daten, b, jahre) if b else {}
+    if not texte:
+        print("  kein Haushalt mit Buchungen" + (f" für {', '.join(map(str, jahre))}" if jahre else ""))
+        return 0
+    daneben = gesamt.datei(ordner).parent
+    ziel = export.schreiben(texte, daneben / export.ORDNER / z3.ORDNER)
+    t = z3.lesen(ziel)
+    print(f"{ziel}: index.xml, {', '.join(f'{n}.csv ({len(z)} Zeilen)' for n, z in t.items())}")
+    if (daneben / z3.DTD).is_file():
+        shutil.copyfile(daneben / z3.DTD, ziel / z3.DTD)
+    else:
+        print(f"  Es fehlt noch {z3.DTD} (Beschreibungsstandard der Finanzverwaltung): einmal nach {daneben} legen, dann kommt sie mit.")
+    befunde = z3.pruefen(t)
+    print("  zurückgelesen, Buchungssätze, Konten und Salden: " + ("in Ordnung" if not befunde else mehrzahl(len(befunde), "Fehler")))
+    for x in befunde[:20]:
+        print(f"    {x}")
+    return int(bool(befunde))
+
+
 def auffaellige_zeigen(daten, details) -> None:
     """Bookings sorted differently from the payee's others; without `details` only the newest year's, a hint only."""
     from taxde.auffaellig import auffaellige, kategorie
@@ -577,6 +609,8 @@ def ordner_modus(a) -> int:
         return json_schreiben(ordner, yamls if a.jahr else None)
     if a.gegenrechnung:
         return gegenrechnung_zeigen(ordner, yamls, jahre=a.jahr or ())
+    if a.z3:
+        return z3_zeigen(ordner, a.jahr or ())
     if a.belegquote is not None:
         return belegquote_zeigen(ordner, a.belegquote, a.jahr or ())
     if a.fehlerprobe is not None:
@@ -706,6 +740,9 @@ def main(argv=None):
     ap.add_argument("--gegenrechnung", action="store_true",
                     help="die Steuer mit GETTSIM nachrechnen, wenn es installiert ist (Umgebungsvariable PYTAXDE_GETTSIM); "
                          "Exit 1 bei einer Abweichung")
+    ap.add_argument("--z3", action="store_true",
+                    help="Ordner: Buchführung und Steuererklärungen als Tabellen mit index.xml für die Betriebsprüfung schreiben "
+                         "(Export/Z3), zurücklesen und prüfen; mit --jahr nur diese")
     ap.add_argument("--belegquote", type=int, nargs="?", const=0, metavar="ANZAHL",
                     help="Ordner: welcher Anteil des Geldes durch Belege gedeckt ist, und eine Stichprobe von so vielen Buchungen "
                          "(Standard 25) zum Ansehen; mit --jahr nur diese")

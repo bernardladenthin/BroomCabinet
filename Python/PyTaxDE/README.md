@@ -35,6 +35,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
+| `taxde/export_z3.py` | `--z3`: the books and returns as tables with `index.xml`, as a tax auditor takes them over |
 | `taxde/belegquote.py` | `--belegquote`: how much of the money a receipt stands for, and a sample drawn by amount |
 | `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
@@ -46,6 +47,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
 | `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
 | `belegquote_test.py` | receipts found by amount, day and word; the sample |
 | `fehlerprobe_test.py` | planted errors, unusual categories, the household's part of the self-test |
 | `gegenrechnung_test.py` | the comparison with GETTSIM, and GETTSIM itself if it is installed |
@@ -556,6 +558,15 @@ amount that is an item of `Haushalt.xbrl` carries its name, year and sign, in th
 alike. So Arelle, if installed, checks the page people read: it takes the figures out of it, adds them up again and refuses a
 figure that stands there with two values. Items of the two years that no table shows are in the hidden part, the page is as
 complete as the XBRL file. The standard asks for strict XHTML; the template may stay plain HTML, it is converted.
+
+### For a tax audit: tables with index.xml
+
+`--z3` writes the books and the items of the returns the way a German tax auditor takes data over (GoBD, "Datenträgerüberlassung"):
+`Export/Z3/` with the accounts, the journal, the balances per year and the items as CSV, and `index.xml` after the tax
+administration's description standard, so that a program such as IDEA loads them by itself; with `--jahr 2025` only that year.
+The files are read back by nothing but `index.xml` and checked: every entry adds up, every account exists, the balances follow
+from the journal and from one year to the next. The standard's `gdpdu-01-09-2004.dtd` is not part of PyTaxDE; put it beside
+`Steuererklärungen.json` once and it is copied along.
 
 ## Your own returns stay with you
 
