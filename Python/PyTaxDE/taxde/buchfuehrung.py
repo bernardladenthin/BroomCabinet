@@ -488,9 +488,14 @@ def uebersicht(b: Buecher) -> list:
 
 def befunde(b: Buecher) -> list:
     """Where the books contradict the data they were made from: a known balance not reached, another wealth."""
-    out = []
-    for s in b.salden:
-        ist = b.stand(s.datum - timedelta(days=1)).get(s.konto, NULL)
+    out, stand, i = [], {}, 0
+    saetze = sorted(b.saetze, key=lambda s: s.datum)
+    for s in sorted(b.salden, key=lambda s: s.datum):        # once through the books: a balance holds before its day's bookings
+        while i < len(saetze) and saetze[i].datum < s.datum:
+            for k, x in saetze[i].zeilen:
+                stand[k] = stand.get(k, NULL) + x
+            i += 1
+        ist = stand.get(s.konto, NULL)
         if ist != s.betrag:
             out.append(f"{b.namen.get(s.konto, ':'.join(s.konto))}: am {s.datum:%d.%m.%Y} gebucht {ist:.2f} €, {s.quelle}: {s.betrag:.2f} €")
     for u in uebersicht(b):

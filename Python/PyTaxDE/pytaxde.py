@@ -26,6 +26,8 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
                                                           --json writes them too
     python pytaxde.py D:\data\Steuer --gegenrechnung          the tax worked out again by GETTSIM, if installed
                                                           (taxde/gegenrechnung.py)
+    python pytaxde.py D:\data\Steuer --fehlerprobe [1000]     plants errors into a copy in memory and counts which of them
+                                                          the checks find (taxde/fehlerprobe.py)
     python pytaxde.py D:\data\Steuer --anzeigen               the viewer in the browser, data fresh from the YAML files
     python pytaxde.py D:\data\Steuer --alles [--jahr 2025] [--json] [--mit-tests] [--anzeigen]
                                                           everything before filing: receipts, notes, self-test, books (first
@@ -365,7 +367,8 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
     of the years in `berichte`, without it (None) those of the folder's own template, if it has one. 1 if something fails."""
     import tempfile
     from taxde import export, gesamt, geschaeftsbericht
-    e, grund, ist_fehler = _buecher(gesamt.bauen(ordner))
+    daten = gesamt.bauen(ordner)
+    e, grund, ist_fehler = _buecher(daten)
     if e is None:
         print(f"  {'FEHLER: ' if ist_fehler else 'nicht möglich: '}{grund}")
         return 1 if ist_fehler else 0
@@ -376,10 +379,27 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
         ziel = export.schreiben(texte, Path(t))
         pruefungen = [("PyTaxDE", "Kontostände und Reinvermögen", fehler), *export.pruefen(ziel)]
         code = _export_ergebnis(jahre, pruefungen, details)
+        auffaellige_zeigen(daten, details)
         if berichte is not None or geschaeftsbericht.eigene_vorlage(gesamt.datei(ordner).parent):
             print("\n  Geschäftsberichte:")
             code = berichte_schreiben(ordner, ziel, pruefungen, berichte or ()) or code
     return code
+
+
+def auffaellige_zeigen(daten, details) -> None:
+    """Bookings sorted differently from the payee's others; without `details` only the newest year's, a hint only."""
+    from taxde.auffaellig import auffaellige, kategorie
+    liste = auffaellige(daten)
+    if not liste:
+        return
+    letztes = max(a.buchung["datum"][:4] for a in liste)
+    zeigen = liste if details else [a for a in liste if a.buchung["datum"][:4] == letztes]
+    print(f"\n  Hinweis: {mehrzahl(len(liste), 'Buchung', 'Buchungen')} anders einsortiert als die übrigen desselben Empfängers"
+          + ("" if len(zeigen) == len(liste) else f", davon {letztes}: {len(zeigen)} (alle: --export)"))
+    for a in zeigen:
+        b = a.buchung
+        print(f"    {b['datum'][8:]}.{b['datum'][5:7]}.{b['datum'][:4]} {fmt(b['betrag'])} € {b['text'][:50]}: {kategorie(b)}, "
+              f"sonst {a.ueblich} ({a.anzahl} von {a.von})")
 
 
 def _export_ergebnis(jahre, pruefungen, details) -> int:
@@ -446,6 +466,35 @@ def gegenrechnung_zeigen(ordner, yamls, details=True, jahre=()) -> int:
     return code
 
 
+# ------------------------------------------------------------------ the checks themselves
+def fehlerprobe_zeigen(ordner, yamls, anzahl) -> int:
+    from taxde import fehlerprobe, gegenrechnung, gesamt
+    daten = gesamt.bauen(ordner)
+    print(f"  {anzahl or fehlerprobe.ANZAHL} Fehler werden einzeln in eine Kopie im Speicher eingebaut. An den Dateien ändert sich nichts.")
+    zeilen = fehlerprobe.proben(daten, [(laden(y), y) for y in yamls], anzahl or fehlerprobe.ANZAHL, programm=gegenrechnung.python())
+    if not zeilen:
+        print("  nichts zu prüfen: kein Haushalt mit Buchungen und keine vollständige Steuererklärung")
+        return 0
+    kopf = ("eingebaut", "sofort", "Hinweis", "Selbsttest", "nicht")
+    print(f"\n  {'Fehler':<58}" + "".join(f"{k:>11}" for k in kopf))
+    summe, bereich = [0] * 5, None
+    for b, name, z in zeilen:
+        if b != bereich:
+            print(f"  {b}")
+            bereich = b
+        werte = [sum(z.values()), *z.values()]
+        summe = [x + y for x, y in zip(summe, werte)]
+        print(f"    {name:<56}" + "".join(f"{x or '-':>11}" for x in werte))
+    print(f"  {'zusammen':<58}" + "".join(f"{x:>11}" for x in summe))
+    if summe[0]:
+        print(f"  {'':<58}{'':>11}" + "".join(f"{f'{x / summe[0] * 100:.1f} %'.replace('.', ','):>11}" for x in summe[1:]))
+    print("\n  sofort: ein Lauf schlägt fehl, auch wenn der Fehler von Anfang an drin war (Kontostände, Bescheid, GETTSIM)"
+          "\n  Hinweis: der Lauf nennt die Buchung als ungewöhnlich, schlägt aber nicht fehl"
+          "\n  Selbsttest: fällt nur auf, wenn der Fehler nach dem letzten --json dazukam"
+          "\n  nicht: blinder Fleck")
+    return 0
+
+
 # ------------------------------------------------------------------ a folder
 def ordner_modus(a) -> int:
     from taxde import gesamt
@@ -471,6 +520,8 @@ def ordner_modus(a) -> int:
         return json_schreiben(ordner, yamls if a.jahr else None)
     if a.gegenrechnung:
         return gegenrechnung_zeigen(ordner, yamls, jahre=a.jahr or ())
+    if a.fehlerprobe is not None:
+        return fehlerprobe_zeigen(ordner, yamls, a.fehlerprobe)
     if a.bericht is not None:
         return export_zeigen(ordner, details=False, berichte=a.bericht)
     if a.export:
@@ -596,6 +647,9 @@ def main(argv=None):
     ap.add_argument("--gegenrechnung", action="store_true",
                     help="die Steuer mit GETTSIM nachrechnen, wenn es installiert ist (Umgebungsvariable PYTAXDE_GETTSIM); "
                          "Exit 1 bei einer Abweichung")
+    ap.add_argument("--fehlerprobe", type=int, nargs="?", const=0, metavar="ANZAHL",
+                    help="Ordner: so viele Fehler (Standard 1000) einzeln in eine Kopie im Speicher einbauen und zählen, welche "
+                         "die Prüfungen finden")
     ap.add_argument("--pruefen", action="store_true",
                     help="Selbsttest: mit Steuererklärungen.json und dem Bescheid vergleichen (Exit 0/1/2)")
     ap.add_argument("--jahr", type=int, nargs="+", help="im Ordner nur diese Jahre (prüfen, übernehmen)")

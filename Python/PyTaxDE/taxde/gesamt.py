@@ -16,7 +16,8 @@ its path relative to the folder, so two returns of one year (or of two people) l
 
 A block has two parts:
     geprueft   what the self-test compares (taxde/ergebnis.py): ELSTER entries, key figures, the simulation,
-               the comparison with a notice, every item with its amount and status, what is open
+               the comparison with a notice, every item with its amount and status, what is open; of a complete
+               year's household the sums per category, the balances and values
     anzeige    what the viewer shows besides: levers, the year's rules, the calculation of every item, the
                receipts with the files they name, the clusters with their caps -- rewritten on every
                write, never compared, so rewording a lever raises no alarm
@@ -101,6 +102,22 @@ def geprueft(e) -> dict:
             posten[name] = {"exakt": b.exakt, "eintrag": b.eintrag, "status": _status(b)}
         d["posten"][titel] = {"summe": ab.summe, "posten": posten}
     return d
+
+
+def haushalt_geprueft(h: dict) -> dict:
+    """What the self-test keeps of a household beside its sums (taxde/ergebnis.py): what came in and went out per
+    category, how many bookings, every balance, value and loan. Only once the year is complete (bookings until its last two days): until then every new statement changes it."""
+    if not str(((h["summen"].get("ist") or {}).get("bis") or "")).endswith(("-12-30", "-12-31")):
+        return {}
+    je, anzahl = {}, {}
+    for b in h["buchungen"]:
+        k = "Umbuchungen" if b["umbuchung"] else b["kategorie"] or "nicht zugeordnet"
+        je[k] = je.get(k, D("0")) + b["betrag"]
+        anzahl[k] = anzahl.get(k, 0) + 1
+    return {"kategorien": {k: je[k] for k in sorted(je)}, "anzahl": {k: anzahl[k] for k in sorted(anzahl)},
+            "konten": {k["bezeichnung"]: k["saldo_ende"] for k in h.get("konten") or [] if "saldo_ende" in k},
+            "werte": {v["bezeichnung"]: v["betrag"] for v in h.get("vermoegen") or []},
+            "kredite": {k["bezeichnung"]: k["restschuld_aktuell"] for k in h.get("kredite") or []}}
 
 
 def _status(b) -> str:
@@ -276,7 +293,10 @@ def block(yaml, ordner) -> dict:
         e = rechner.rechnen()
     except Exception as fehler:                              # one broken return must not hide the others
         return {"fehler": f"{type(fehler).__name__}: {fehler}"}
-    return {"geprueft": geprueft(e), "anzeige": anzeige(e, daten, yaml, ordner, rechner.r)}
+    g, a = geprueft(e), anzeige(e, daten, yaml, ordner, rechner.r)
+    if a.get("haushalt") and (h := haushalt_geprueft(a["haushalt"])):
+        g["haushalt"] = {**g["haushalt"], "abgeschlossen": h}
+    return {"geprueft": g, "anzeige": a}
 
 
 def uebergreifend(bloecke: dict) -> dict:

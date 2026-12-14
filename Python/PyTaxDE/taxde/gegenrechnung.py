@@ -146,16 +146,16 @@ def _schiefe_zone(r, reihe) -> list:
     return []
 
 
-def vergleiche_jahr(r, antwort: dict) -> list:
-    """Every difference in the year's rules, tariff and surcharge, as texts; of a table the first one and how many."""
+def vergleiche_jahr(r, antwort: dict, zve=None, steuer=None) -> list:
+    """`zve`, `steuer`: the amounts the answer is for, if not those of these rules. Every difference in the year's rules, tariff and surcharge, as texts; of a table the first one and how many."""
     out = []
     unsere = unsere_werte(r)
     for k, x in antwort["werte"].items():
         if unsere.get(k) is None or abs(float(unsere[k]) - x) > 1e-6:
             out.append(f"{NAMEN.get(k, k)}: PyTaxDE {unsere.get(k)}, GETTSIM {x:g}")
     for was, punkte, tabelle, f, grenzen in (
-            ("Einkommensteuer auf", betraege(r), antwort["tarif"], lambda x, z: tarif_veranlagung(D(x), r, z), TOLERANZ),
-            ("Solidaritätszuschlag auf", steuern(r), antwort["soli"], lambda x, z: soli(D(x), r, z), (0.0101, 0.0101))):   # cut to the cent
+            ("Einkommensteuer auf", zve or betraege(r), antwort["tarif"], lambda x, z: tarif_veranlagung(D(x), r, z), TOLERANZ),
+            ("Solidaritätszuschlag auf", steuer or steuern(r), antwort["soli"], lambda x, z: soli(D(x), r, z), (0.0101, 0.0101))):   # cut to the cent
         for i, art in enumerate(("Grundtarif", "Splitting")):
             reihe = [(x, float(f(x, bool(i))), t[i]) for x, t in zip(punkte, tabelle, strict=True)]
             ab = [a for a in reihe if abs(a[1] - a[2]) > grenzen[i]]
