@@ -25,7 +25,6 @@ from taxde.regeln import alle_jahre, regeln
 from taxde.simulation import soli, tarif_veranlagung
 
 BEISPIELE = Path(__file__).resolve().parent / "example"
-BEKANNT = [j for j in sorted(alle_jahre()) if j <= 2026]
 SV = {"rv_an": 5580, "rv_ag": 5580, "kv_an": 5130, "pv_an": 1070, "av_an": 780}
 
 
@@ -144,7 +143,7 @@ class Echt(unittest.TestCase):
                 "kinder": [{"name": "K", "geburt": dt.date(2020, 5, 1)}], "lohnersatz": [{"bezeichnung": "Elterngeld", "betrag": 3000}]}
         e = Rechner(deepcopy(paar)).rechnen()
         r = g.gegenrechnen([("paar", paar, e)], g.python())
-        self.assertEqual([j for j, ab in r["jahre"].items() if ab == []], BEKANNT)
+        self.assertEqual([j for j, ab in r["jahre"].items() if ab == []], [j for j in sorted(alle_jahre()) if j <= 2026])
         (_, zeilen, ab, grund), = r["faelle"]
         self.assertEqual((ab, grund), ([], ""))
         self.assertGreater(zeilen[-1][1], 10000)
