@@ -65,6 +65,11 @@ class Auffaellig(unittest.TestCase):
     def test_a_second_category_used_again_and_again_is_meant(self):
         self.assertEqual(auffaellige(laden_jahr(["essen"] * 8 + ["bank"] * 3)), [])
 
+    def test_one_settled_by_its_amount_is_meant(self):
+        d = laden_jahr(["essen"] * 5 + ["bank"])
+        d["erklaerungen"]["2023.yaml"]["anzeige"]["haushalt"]["buchungen"][5]["einzeln"] = True
+        self.assertEqual(auffaellige(d), [])
+
     def test_too_few_to_tell(self):
         self.assertEqual(auffaellige(laden_jahr(["essen"] * 3 + ["bank"])), [])
 

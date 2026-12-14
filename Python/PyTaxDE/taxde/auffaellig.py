@@ -7,7 +7,8 @@
 No balance notices a wrong category: the money is right, only its name is not. But whoever took 80 of 81 payments of a
 shop for groceries hardly meant the 81st as bank charges. A payee is the first words of a booking's text, apart for money
 coming in and going out; a transfer between own accounts counts as a category of its own. Named is what stands alone
-there: a second category used again and again is meant so.
+there: a second category used again and again is meant so, and so is one given by a rule that names the amount
+(`betrag:`) -- that is how to settle a booking once it has been looked at.
 """
 import re
 from dataclasses import dataclass
@@ -48,5 +49,5 @@ def auffaellige(daten: dict) -> list:
             continue
         for k, liste in arten.items():
             if k != ueblich and len(liste) <= EINZELN:
-                out += [Auffaellig(q, b, ueblich, len(arten[ueblich]), von) for q, b in liste]
+                out += [Auffaellig(q, b, ueblich, len(arten[ueblich]), von) for q, b in liste if not b.get("einzeln")]
     return sorted(out, key=lambda a: (a.buchung["datum"], a.buchung["text"]))

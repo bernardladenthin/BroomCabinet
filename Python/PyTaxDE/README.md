@@ -330,7 +330,7 @@ value or an item of a return typed wrong, a wrong figure in the rules of a year 
 | | |
 |---|---|
 | sofort | a run fails, even if the error was there from the start: balances, the notice, GETTSIM |
-| Hinweis | the booking is named as sorted differently from the payee's others (`taxde/auffaellig.py`), the run does not fail |
+| Hinweis | the booking is named as sorted differently from the payee's others (`taxde/auffaellig.py`), the run does not fail; a rule with its `betrag:` settles it |
 | Selbsttest | only the comparison with `Steuererklärungen.json` shows it: errors that slip in after the data were accepted |
 | nicht | a blind spot |
 
