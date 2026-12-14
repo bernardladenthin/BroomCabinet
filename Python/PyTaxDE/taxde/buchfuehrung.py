@@ -16,9 +16,10 @@ WHAT IS BOOKED
     everything else    what the data do not explain goes to `Eigenkapital:Offen`, marked `!`:
         Umbuchungen    money moved between own accounts -- both sides read, they cancel out; a rest means that
                        the other account's statements are missing
-        Sparen         saving plans and other bookings with `art:`: the account they went to is not named
+        Sparen         saving plans and other bookings with `art:`: the account they went to is not named --
+                       against it what an asset cost (`kauf:`, `zahlungen:`) and brought (`verkauf:`)
         Bestand        accounts without statements whose balance changed, and what appears or ends between two years
-        Kredite        a loan's balance that its bookings do not give
+        Kredite        a loan's balance that its bookings do not give, and its payouts (`auszahlungen:`)
         NichtZugeordnet  bookings no contract and no rule recognises
         OhneTyp        what an account without `typ:` holds: taxde/haushalt.py does not count it as wealth
 So a transfer to an account without statements (Umbuchungen) and that account's higher balance (Bestand) cancel out
@@ -188,7 +189,8 @@ class _Bau:
         for name, v in werte.items():
             if name not in self.posten and (self.erstes or name == depot) and not self._im_jahr(v, "kauf"):
                 gekauft = _gebucht(noten, buchungen, self._tag_im_jahr(v["stand"])) if name == depot else NULL
-                self._eroeffnen(name, v, NULL if name == depot and _alles_gekauft(papiere) else v["betrag"] - gekauft)
+                self._eroeffnen(name, v, NULL if name == depot and _alles_gekauft(papiere) else v["betrag"] - gekauft
+                                - sum((b for _, b in self._teile_im_jahr(v, "zahlungen")), NULL))
 
         tage = [self._buchungen(buchungen, h, kredite, depot, noten)]
         for name, k in konten.items():
@@ -207,6 +209,10 @@ class _Bau:
         """The purchase or sale of an asset if it falls into this year."""
         x = v.get(was)
         return x if x and _tag(x["datum"]).year == self.neujahr.year else None
+
+    def _teile_im_jahr(self, x: dict, was: str) -> list:
+        """The parts of this year: payments into an asset, payouts of a loan."""
+        return [(_tag(t["datum"]), t["betrag"]) for t in x.get(was) or [] if _tag(t["datum"]).year == self.neujahr.year]
 
     def _tag_im_jahr(self, stand) -> date:
         return min(max(_tag(stand), self.neujahr), self.silvester)
@@ -287,6 +293,8 @@ class _Bau:
 
     def _kredit(self, name: str, k: dict, jahr: int) -> date:
         ko, tag = self.posten["kredit", name], self._tag_im_jahr(k["stand_aktuell"])
+        for am, betrag in self._teile_im_jahr(k, "auszahlungen"):
+            self.satz(am, f"{name}: Auszahlung", (ko, -betrag), (OFFEN + ("Kredite",), betrag), offen=True)
         for s in k.get("sondertilgungen") or []:
             if _tag(s["datum"]).year == jahr and _tag(s["datum"]) <= tag:
                 self.satz(_tag(s["datum"]), f"{name}: Sondertilgung", (ko, s["betrag"]), (OFFEN + ("Kredite",), -s["betrag"]), offen=True)
@@ -296,15 +304,18 @@ class _Bau:
 
     def _wert(self, name: str, v: dict, mit_noten: bool) -> date:
         typ, betrag, tag = v["typ"], v["betrag"], self._tag_im_jahr(v["stand"])
-        if name not in self.posten:              # appears in a later year: on the day it is stated
+        neu = name not in self.posten            # appears in a later year: on the day it is stated
+        if neu:
             self.konto((SCHULDEN, "Sonstige") if betrag < 0 else (AKTIVA, konto_teil(typ)), name)
             kauf = self._im_jahr(v, "kauf")
             if kauf:                             # at its price, against the bookings that paid for it (art: sparen)
                 self.satz(_tag(kauf["datum"]), f"{name}: gekauft", (self.posten[name], kauf["betrag"]),
                           (OFFEN + ("Sparen",), -kauf["betrag"]))
-            else:
-                self.auf(tag, self.posten[name], betrag, self.gegen_neu, f"{name}: neu aufgenommen", True)
         ko = self.posten[name]
+        for am, teil in self._teile_im_jahr(v, "zahlungen"):
+            self.satz(am, f"{name}: Zahlung", (ko, teil), (OFFEN + ("Sparen",), -teil), offen=True)
+        if neu and not kauf:
+            self.auf(tag, ko, betrag, self.gegen_neu, f"{name}: neu aufgenommen", True)
         bewertet = mit_noten or typ in BEWERTET
         gegen, verkauf = WERT + (konto_teil(typ),) if bewertet else OFFEN + ("Bestand",), self._im_jahr(v, "verkauf")
         if verkauf:                              # first worth what it brought, then gone
@@ -379,10 +390,11 @@ def _alles_gekauft(papiere: dict) -> bool:
 
 
 def _kredit_anfang(k: dict, jahr: int) -> D:
-    """The balance on 1 January: the stated one plus what was repaid in the year before its date."""
+    """The balance on 1 January: the stated one plus what was repaid in the year before its date, less what was paid out."""
     st = str(k["stand"])[:10]
     return k["restschuld"] + sum((x["tilgung"] for x in k["ist"] if x["datum"][:4] == str(jahr) and x["datum"] < st), NULL) \
-        + sum((s["betrag"] for s in k.get("sondertilgungen") or [] if s["datum"][:4] == str(jahr) and s["datum"] < st), NULL)
+        + sum((s["betrag"] for s in k.get("sondertilgungen") or [] if s["datum"][:4] == str(jahr) and s["datum"] < st), NULL) \
+        - sum((x["betrag"] for x in k.get("auszahlungen") or [] if x["datum"][:4] == str(jahr)), NULL)
 
 
 def _kategorie(wurzel: str, b: dict) -> tuple:

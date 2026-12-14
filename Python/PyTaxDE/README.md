@@ -341,6 +341,8 @@ haushalt:
     - {bezeichnung: Auto, typ: fahrzeug, stand: 2026-12-31, betrag: 9000, kauf: {datum: 2026-04-01, betrag: 10000}}
                                  # kauf/verkauf in the year: booked at that price, the rest is a change in value;
                                  # sold: betrag 0. The payment itself needs a rule with `art: sparen`;
+                                 # zahlungen: [{datum, betrag}] further payments on their days (a house in instalments);
+                                 # a loan has auszahlungen: [{datum, betrag}] for what it was paid out in;
                                  # verkauf: {datum, betrag, geschaetzt} shows the price against the estimate;
                                  # wertkurve: {erstzulassung: 2021-05-01, datum: 2026-04-01, betrag: 10000} instead of
                                  # betrag and geschaetzt: the value on the day of stand, or of the sale, reckoned

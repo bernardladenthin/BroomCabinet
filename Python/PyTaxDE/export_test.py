@@ -208,6 +208,25 @@ class Sonderfaelle(unittest.TestCase):
                 self.assertEqual([(u["jahr"], u["wertaenderung"], u["einnahmen"], u["ausgaben"], u["offen"]) for u in uebersicht(b)
                                   if u["jahr"] > 2022], [(2023, -200, 0, 0, 0), (2024, -150, 0, 0, 0), (2025, 0, 0, 0, 0)])
 
+    def test_a_house_paid_in_instalments_by_a_loan_paid_out_in_parts(self):
+        kredit = {"bezeichnung": "Bau", "restschuld": D(300), "stand": "2023-11-01", "restschuld_aktuell": D(290), "stand_aktuell": "2023-11-01",
+                  "sondertilgungen": [], "ist": [{"datum": "2023-11-01", "zinsen": D(1), "tilgung": D(10)}],
+                  "auszahlungen": [{"datum": t, "betrag": D(x)} for t, x in (("2022-12-29", 200), ("2023-03-10", 60), ("2023-09-20", 40))]}
+        haus = {"kauf": {"datum": "2023-01-01", "betrag": D(200)},
+                "zahlungen": [{"datum": "2023-03-10", "betrag": D(60)}, {"datum": "2023-09-20", "betrag": D(90)}]}
+        for erstes in (True, False):
+            with self.subTest(erstes=erstes):
+                je = {} if erstes else {"j2022": (100, dict(konten=[giro(100, 100, "2022-12-01")]))}
+                b = jahre(**je, j2023=(89 + 400 - 290 - 50, dict(
+                    konten=[giro(100, 89, "2023-11-01")], kredite=[kredit], zeilen=[{"bezeichnung": "Rate", "kredit": "Bau"}],
+                    vermoegen=[wert("Haus", "immobilie", "2023-12-31", 400, **haus),
+                               wert("Privat", "kredit", "2023-12-31", -50, zahlungen=[{"datum": "2023-09-20", "betrag": D(-50)}])],
+                    buchungen=[buchung("2023-11-01", -11, "Bank", "kredit", vertrag="Rate")])))
+                self.pruefen(b, wertaenderung=50, ausgaben=1, **({} if erstes else {"offen": 0}))
+                for tag in ((1, 1), (3, 10), (9, 19), (9, 20), (10, 31)):          # what was paid out went into the house
+                    stand = b.stand(date(2023, *tag))
+                    self.assertEqual(summe(stand, "Vermögen") + summe(stand, "Schulden"), 100, tag)
+
     def test_a_sale_against_its_estimate(self):
         for preis, abweichung in ((450, -50), (520, 20)):
             with self.subTest(preis):

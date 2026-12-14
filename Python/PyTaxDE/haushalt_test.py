@@ -292,6 +292,24 @@ class Vermoegen(unittest.TestCase):
             with self.subTest(falsch), self.assertRaisesRegex(ValueError, "Auto"):
                 hh({"vermoegen": [{**auto, **falsch}]})
 
+    def test_payments_and_payouts_in_parts(self):
+        def teil(tag, betrag):
+            return {"datum": tag, "betrag": betrag}
+        haus = {"bezeichnung": "Bau", "typ": "immobilie", "stand": "2026-12-31", "betrag": 900}
+        bau = {"bezeichnung": "Bau", "restschuld": 5000, "stand": "2026-12-01", "rate": 1000, "zinssatz": 0}
+        h = hh({"vermoegen": [{**haus, "zahlungen": [teil("2026-09-01", 50), teil("2026-03-01", -20)]}],
+                "kredite": [{**bau, "auszahlungen": [teil("2025-12-29", 4000), teil("2026-03-10", 1000)]}]})
+        self.assertEqual(h.vermoegen[0]["zahlungen"], [teil("2026-03-01", D("-20.00")), teil("2026-09-01", D("50.00"))])
+        self.assertEqual(h.kredite[0]["auszahlungen"], [teil("2025-12-29", D("4000.00")), teil("2026-03-10", D("1000.00"))])
+        for falsch in (5, [5], [{"datum": "2026-03-01"}], [teil("2027-01-01", 1)]):
+            for art, p, k in (("vermoegen", haus, "zahlungen"), ("kredite", bau, "auszahlungen")):
+                with self.subTest(falsch, art=art), self.assertRaisesRegex(ValueError, f"Bau: {k}"):
+                    hh({art: [{**p, k: falsch}]})
+        with self.assertRaisesRegex(ValueError, "Bau: auszahlungen"):
+            hh({"kredite": [{**bau, "auszahlungen": [teil("2026-03-01", -1)]}]})
+        with self.assertRaisesRegex(ValueError, "Bau: zahlungen"):
+            hh({"vermoegen": [{**haus, "betrag": 0, "verkauf": teil("2026-05-01", 9), "zahlungen": [teil("2026-06-01", 1)]}]})
+
     def test_a_car_valued_by_the_curve(self):
         kurve = {"erstzulassung": "2016-01-01", "datum": "2026-01-01", "betrag": 1000}      # ten years old: 12 % a year
         auto = {"bezeichnung": "Auto", "typ": "fahrzeug", "stand": "2026-12-31", "wertkurve": kurve}
