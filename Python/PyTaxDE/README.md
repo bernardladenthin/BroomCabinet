@@ -32,6 +32,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/posten.py` | the forms an item can take (fixed, monthly, count × price, telecom 20 %, commute, ...) |
 | `taxde/arbeitstage.py` | working days in Berlin, to check office and home-office days |
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
+| `taxde/belegzuordnung.py` | `Belege zu Buchungen.yaml`: which receipt belongs to which single purchase |
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
@@ -47,7 +48,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde_test.py` | the rules one by one, every expected figure worked out in a comment |
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
-| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `belegzuordnung_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
 | `amtlich_test.py` | ELSTER's documents in invented texts, line by line |
 | `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
 | `belegquote_test.py` | receipts found by amount, day and word; the sample |
@@ -340,7 +341,8 @@ minutes and is no part of `--alles`: it tests the checks, not the returns.
 ## What is evidenced? Receipts and a sample
 
 A bank statement proves that money moved, not what for. `--belegquote` asks as an auditor does (`taxde/belegquote.py`): what
-share of the money has a regular receipt of its own, a receipt that says its amount, a day near it and a rare word of the
+share of the money has a receipt of its own, a regular one or one that `Belege zu Buchungen.yaml` gives it (a list of day,
+amount and receipt, checked in every run), a receipt that says its amount, a day near it and a rare word of the
 booking, only a known contract, or nothing but the statement -- per year, and for the last one where most of the money without a
 receipt went. For the items and values that name receipts it looks whether the amount stands in them: the parts of a sum, the
 whole of a share. And it draws a sample by amount, where every euro has the same chance, to be looked at by hand; the same year

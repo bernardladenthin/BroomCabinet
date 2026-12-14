@@ -735,7 +735,7 @@ def schluessel(b) -> tuple:
     return d["konto"], d["datum"], cent(str(d["betrag"])), d["text"], d["zweck"], d["datei"]
 
 
-def _rel(pfad: Path, ordner) -> str:
+def rel(pfad: Path, ordner) -> str:
     """Relative to the folder of the returns; on another drive as it is."""
     try:
         return Path(os.path.relpath(pfad, Path(ordner).resolve())).as_posix()
@@ -754,7 +754,7 @@ def anzeige(liste: list, ohne: list, ordner) -> dict:
              {"text": zeitraum_text(e, z), "jahr": z.jahr, "monat": z.monat % 12 + 1, "faellig": z.faellig.isoformat(),
               "erwartet": z.erwartet, "auszug": z.auszug, "konto": z.konto, "zeiger": z.zeiger,
               "ausnahme_beleg": z.ausnahme_beleg, "ausnahme_buchung": z.ausnahme_buchung,
-              "belege": [{"datei": _rel(b.pfad, ordner), "datum": b.datum.isoformat(), "betrag": b.betrag} for b in z.belege],
+              "belege": [{"datei": rel(b.pfad, ordner), "datum": b.datum.isoformat(), "betrag": b.betrag} for b in z.belege],
               "buchungen": kurz(z.buchungen), "gegenbuchungen": kurz(z.gegen)}
              for z in e.zeitraeume if z.erwartet or z.belege or z.buchungen or z.gegen]}
         for e in liste]}
@@ -766,7 +766,7 @@ def belege_je_buchung(liste: list, ordner) -> dict:
     for e in liste:
         for z in e.zeitraeume:
             for b in z.buchungen:
-                je.setdefault(id(b), (b, []))[1].extend(_rel(x.pfad, ordner) for x in z.belege)
+                je.setdefault(id(b), (b, []))[1].extend(rel(x.pfad, ordner) for x in z.belege)
     out = {}
     for b, dateien in je.values():
         out.setdefault(schluessel(b), []).append(dateien)

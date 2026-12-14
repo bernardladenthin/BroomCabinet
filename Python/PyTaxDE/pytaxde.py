@@ -286,6 +286,18 @@ def regelmaessig_zeigen(ordner, jahre=(), details=False, kurz=False) -> int:
     return 1 if fehlt else 0
 
 
+def zuordnung_zeigen(ordner, daten=None) -> int:
+    """`Belege zu Buchungen.yaml`: every entry fits one booking and its receipts are there. 1 if not."""
+    from taxde import belegzuordnung as bz, gesamt
+    if not bz.datei(ordner).exists():
+        return 0
+    x = (daten or gesamt.bauen(ordner))["belege_zu_buchungen"]
+    print(f"{bz.DATEI}: {mehrzahl(x['anzahl'], 'Buchung', 'Buchungen')} mit Beleg, {mehrzahl(len(x['befunde']), 'Befund', 'Befunde')}")
+    for b in x["befunde"]:
+        print(f"  FEHLT  {b}")
+    return int(bool(x["befunde"]))
+
+
 # ------------------------------------------------------------------ links and paths in the notes
 def verweise_zeigen(md, name=None) -> int:
     from taxde.verweise import verweise, verweise_pruefen
@@ -601,7 +613,7 @@ def belegquote_zeigen(ordner, anzahl, jahre=()) -> int:
         q = bq.quote(x)
         ganz = sum(q.values())
         print(f"  {j:<6}{fmt(ganz):>14}" + "".join(f"{f'{v / ganz * 100:.1f} %'.replace('.', ','):>11}" for v in q.values()))
-    print("\n  Beleg: ein regelmäßiger Beleg gehört dazu · gefunden: Betrag, Tag und ein seltenes Wort stehen in einem Beleg"
+    print("\n  Beleg: ein eigener Beleg gehört dazu · gefunden: Betrag, Tag und ein seltenes Wort stehen in einem Beleg"
           "\n  Vertrag: gehört zu einem bekannten Vertrag · Auszug: nur der Kontoauszug")
     jahr, liste = max(je_jahr.items())
     ohne = Counter()
@@ -678,7 +690,7 @@ def ordner_modus(a) -> int:
         from taxde.anzeige import anzeigen
         return anzeigen(ordner, a.port, not a.kein_browser)
     if a.belege:
-        return max(belege_zeigen(y, None, gesamt.schluessel(y, ordner)) for y in yamls)
+        return max(max(belege_zeigen(y, None, gesamt.schluessel(y, ordner)) for y in yamls), zuordnung_zeigen(ordner))
     if a.verweise:
         return alle_verweise(ordner, yamls)
     if a.json:
@@ -756,7 +768,7 @@ def alles(a, ordner, yamls) -> int:
         json_schreiben(ordner, yamls if a.jahr else None)
     schritt("Belege")
     from taxde import gesamt
-    if max(belege_zeigen(y, None, gesamt.schluessel(y, ordner)) for y in yamls):
+    if max(max(belege_zeigen(y, None, gesamt.schluessel(y, ordner)) for y in yamls), zuordnung_zeigen(ordner)):
         fehler.append("Belege")
     schritt("Verweise in den Notizen")
     if alle_verweise(ordner, yamls):

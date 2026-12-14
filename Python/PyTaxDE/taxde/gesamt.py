@@ -349,11 +349,11 @@ def bauen(ordner, nur=None, alt=None) -> dict:
     for y in finde_yamls(ordner):
         k = schluessel(y, ordner)
         bloecke[k] = alte[k] if nur is not None and k not in nur and k in alte else block(y, ordner)
-    regelmaessig = _regelmaessig(ordner, bloecke)
+    weiteres = {**_regelmaessig(ordner, bloecke), **_zugeordnet(ordner, bloecke)}
     # through JSON once, so every block holds the same types whether it was computed or read
     bloecke = lesen(als_json(bloecke))
     return {"format": FORMAT, "erzeugt_von": "PyTaxDE", "erklaerungen": bloecke,
-            "uebergreifend": uebergreifend(bloecke), **regelmaessig}
+            "uebergreifend": uebergreifend(bloecke), **weiteres}
 
 
 def _regelmaessig(ordner: Path, bloecke: dict) -> dict:
@@ -377,6 +377,17 @@ def _regelmaessig(ordner: Path, bloecke: dict) -> dict:
             if (gefunden := rest.get(rm.schluessel(x))) and (dateien := gefunden.pop(0)):
                 x["belege"] = dateien
     return {"regelmaessig": out}
+
+
+def _zugeordnet(ordner: Path, bloecke: dict) -> dict:
+    """The receipts of single purchases (taxde/belegzuordnung.py), after the regular ones. {} without such a file."""
+    from . import belegzuordnung as bz, regelmaessig as rm
+    buchungen = [x for b in bloecke.values() for x in ((b.get("anzeige") or {}).get("haushalt") or {}).get("buchungen") or []]
+    try:
+        ergebnis = bz.zuordnen(ordner, buchungen, lambda p: rm.rel(p, ordner))
+    except Exception as fehler:                              # must not hide the returns
+        ergebnis = 0, [f"{type(fehler).__name__}: {fehler}"]
+    return {} if ergebnis is None else {"belege_zu_buchungen": {"anzahl": ergebnis[0], "befunde": ergebnis[1]}}
 
 
 def lesen_datei(ordner):
