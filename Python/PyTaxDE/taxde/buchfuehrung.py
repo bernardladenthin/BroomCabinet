@@ -86,6 +86,7 @@ class Buecher:
     angaben: list = field(default_factory=list)
     namen: dict = field(default_factory=dict)    # account -> its name in the YAML file
     jahre: dict = field(default_factory=dict)    # year -> (last day with data, the wealth it has to come to)
+    zeitfolge: list = field(default_factory=list)    # bookings whose day cannot be right
 
     def stand(self, bis: date) -> dict:
         """Every account's balance at the end of `bis`."""
@@ -445,6 +446,34 @@ def _nur_vorbereitet(jahr: int, h: dict) -> bool:
     return bool(werte) and not h.get("konten") and not h.get("buchungen") and all(int(str(v["stand"])[:4]) < jahr for v in werte)
 
 
+def zeitfolge(h: dict) -> list:
+    """Bookings whose day cannot be right, by what the statements say themselves: a file whose balances prove the order of
+    its bookings never goes back in time, and no booking is later than its statement or from before the one in front."""
+    out, je = [], {}
+    for b in h.get("buchungen") or []:
+        if b.get("nr"):
+            je.setdefault((b["konto"], b["datei"]), []).append(b)
+    for (konto, datei), liste in je.items():
+        liste.sort(key=lambda b: b["nr"])
+        for a, b in zip(liste, liste[1:]):
+            if b["datum"] < a["datum"]:
+                out.append(f"{konto}, {datei}: nach dem {_deutsch(a['datum'])} ({a['text'][:30]}) steht der {_deutsch(b['datum'])} ({b['text'][:30]})")
+                break
+    for k in h.get("konten") or []:
+        davor = ""
+        for a in k.get("auszuege") or []:
+            if stand := a.get("stand"):
+                for b in je.get((k["bezeichnung"], a["datei"]), []):
+                    if b["datum"] > stand or davor and b["datum"] <= davor:
+                        out.append(f"{k['bezeichnung']}, {a['datei']}: {b['text'][:30]} vom {_deutsch(b['datum'])} gehört nicht in den Auszug vom {_deutsch(stand)}")
+                davor = stand
+    return out
+
+
+def _deutsch(iso: str) -> str:
+    return f"{iso[8:]}.{iso[5:7]}.{iso[:4]}"
+
+
 def buecher(daten: dict) -> Buecher:
     """The books of a folder's Steuererklärungen.json (as gesamt.bauen gives it); without a household, None."""
     je_jahr = {}
@@ -464,6 +493,7 @@ def buecher(daten: dict) -> Buecher:
                if v["betrag"] > 0)
     for jahr in sorted(je_jahr):
         bau.jahr(jahr, je_jahr[jahr])
+        bau.b.zeitfolge += zeitfolge(je_jahr[jahr])
     if not bau.b.saetze:                                     # a plan alone (contracts, estimates) moves nothing
         return None
     bau.b.saetze.sort(key=lambda s: s.datum)                 # stable: what was booked first stays first
@@ -508,8 +538,8 @@ def uebersicht(b: Buecher) -> list:
 
 
 def befunde(b: Buecher) -> list:
-    """Where the books contradict the data they were made from: a known balance not reached, another wealth."""
-    out, stand, i = [], {}, 0
+    """Where the books contradict the data they were made from: a known balance not reached, another wealth, an impossible day."""
+    out, stand, i = list(b.zeitfolge), {}, 0
     saetze = sorted(b.saetze, key=lambda s: s.datum)
     for s in sorted(b.salden, key=lambda s: s.datum):        # once through the books: a balance holds before its day's bookings
         while i < len(saetze) and saetze[i].datum < s.datum:

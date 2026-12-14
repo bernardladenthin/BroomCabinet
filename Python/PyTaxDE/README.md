@@ -38,7 +38,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/amtlich.py` | `--amtlich`: the tax office's calculation, read from ELSTER's PDF files, against the return |
 | `taxde/export_z3.py` | `--z3`: the books and returns as tables with `index.xml`, as a tax auditor takes them over |
 | `taxde/belegquote.py` | `--belegquote`: how much of the money a receipt stands for, and a sample drawn by amount |
-| `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others |
+| `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others or than other years' rules would, or by a word inside another |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
 | `taxde/inline_xbrl.py` | the figures of that report as Inline XBRL, so that Arelle can check the page itself |
 | `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
@@ -330,7 +330,7 @@ value or an item of a return typed wrong, a wrong figure in the rules of a year 
 | | |
 |---|---|
 | sofort | a run fails, even if the error was there from the start: balances, the notice, GETTSIM |
-| Hinweis | the booking is named as sorted differently from the payee's others (`taxde/auffaellig.py`), the run does not fail; a rule with its `betrag:` settles it |
+| Hinweis | the booking is named as sorted differently from the payee's others or than the other years' rules would (`taxde/auffaellig.py`), the run does not fail; a rule with its `betrag:` or `bewusst: true` settles it |
 | Selbsttest | only the comparison with `Steuererklärungen.json` shows it: errors that slip in after the data were accepted |
 | nicht | a blind spot |
 
@@ -442,6 +442,8 @@ its end. What it checks, as hints of the year (the tolerances and windows of the
 
 - **every statement adds up**: old balance plus its bookings is its new balance, and it starts where the
   one before ended (PDF); with a balance column, row by row (CSV) -- so a booking read twice or missed shows;
+- **every day fits its statement**: a file whose balances prove the order of its bookings never goes back in time, and
+  with the statement's own day (`stand`, a pattern) no booking is later or from before the statement in front;
 - **every booking is classified**: by a contract's `erkennen`, else by the first matching rule; what
   nothing matches is listed, and a rule that matches nothing is named;
 - **every contract against its bookings**: found at all, the last one of the contract's amount (not for

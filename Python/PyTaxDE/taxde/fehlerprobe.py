@@ -23,7 +23,7 @@ from datetime import date, timedelta
 from decimal import Decimal as D
 
 from . import gegenrechnung
-from .auffaellig import auffaellige
+from .auffaellig import Regelwerk, auffaellige, widersprueche
 from .buchfuehrung import NichtMoeglich, befunde, buecher
 from .ergebnis import als_json, lesen, unterschiede
 from .gesamt import geprueft, haushalt_geprueft
@@ -136,8 +136,9 @@ BUCHUNGEN = {"Betrag verlesen (eine Ziffer oder zwei vertauscht)": _betrag, "Vor
              "Wert falsch eingetragen (Haus, Auto, Guthaben)": _wert}
 
 
-def _hinweise(daten: dict) -> set:
-    return {(a.quelle, a.buchung["datum"], a.buchung["text"], a.buchung["betrag"], a.buchung["kategorie"]) for a in auffaellige(daten)}
+def _hinweise(daten: dict, regelwerk: Regelwerk) -> set:
+    return {(a.quelle, a.buchung["datum"], a.buchung["text"], a.buchung["betrag"], a.buchung["kategorie"])
+            for a in [*auffaellige(daten), *widersprueche(daten, regelwerk)]}
 
 
 def _summen(h: dict) -> tuple:
@@ -149,7 +150,7 @@ def _summen(h: dict) -> tuple:
     return len(h["buchungen"]), je, h["summen"]["vermoegen"], haushalt_geprueft(h)
 
 
-def probe_buchungen(daten: dict, art, w: random.Random, vorher: set):
+def probe_buchungen(daten: dict, art, w: random.Random, vorher: set, regelwerk: Regelwerk):
     """Plants one error and names who finds it; `vorher`: the hints there are without it."""
     for _ in range(VERSUCHE):
         schluessel = w.choice([k for k, x in daten["erklaerungen"].items() if ((x.get("anzeige") or {}).get("haushalt") or {}).get("buchungen")])
@@ -165,7 +166,7 @@ def probe_buchungen(daten: dict, art, w: random.Random, vorher: set):
                 return "sofort"
         except (NichtMoeglich, KeyError, ValueError):
             return "sofort"
-        if _hinweise(kopie) - vorher:
+        if _hinweise(kopie, regelwerk) - vorher:
             return "hinweis"
         return "selbsttest" if _summen(neu) != _summen(alt) else "nichts"
     return None
@@ -293,8 +294,9 @@ def proben(daten: dict, erklaerungen: list, anzahl: int = ANZAHL, saat: int = SA
         antworten = {j: {**auftrag[j], "antwort": a} for j, a in gegenrechnung.fragen(programm, auftrag)["jahre"].items()}
     plan = []
     if any(((x.get("anzeige") or {}).get("haushalt") or {}).get("buchungen") for x in daten["erklaerungen"].values()):
-        hinweise = _hinweise(daten)
-        plan += [("Buchführung", name, lambda w, art=art: probe_buchungen(daten, art, w, hinweise)) for name, art in BUCHUNGEN.items()]
+        regelwerk = Regelwerk([d for d, _ in erklaerungen])
+        hinweise = _hinweise(daten, regelwerk)
+        plan += [("Buchführung", name, lambda w, art=art: probe_buchungen(daten, art, w, hinweise, regelwerk)) for name, art in BUCHUNGEN.items()]
     if steuer:
         plan += [("Steuererklärung", name, lambda w, art=art: probe_erklaerung(steuer, art, w)) for name, art in ERKLAERUNG.items()]
         plan.append(("Steuerregeln", "Zahl in den Regeln eines Jahres falsch", lambda w: probe_regel(steuer, antworten, w)))

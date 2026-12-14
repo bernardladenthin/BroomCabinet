@@ -29,7 +29,8 @@ No bank is built in. How a statement reads is told in the YAML, so the same code
 PDF (needs pypdf): a line that matches `buchung` starts a booking (named groups `datum`, `betrag` and `text`),
 the lines up to the next booking are its purpose (`zweck`). A statement whose old balance plus its bookings is
 not its new balance, or whose old balance is not the new balance of the one before, is a finding: then a booking
-was missed or read twice, and the pattern needs work. CSV: German numbers (1.234,56) and dates (31.12.2026).
+was missed or read twice, and the pattern needs work. `stand` (optional, a pattern with the group `datum`) is the
+day the statement itself gives: no booking may be later, or from before the statement in front of it. CSV: German numbers (1.234,56) and dates (31.12.2026).
 
 Classified are the bookings of the return's year: by the first contract whose `erkennen` matches the booking's
 text (and `zweck`, if given), else by the first rule of `regeln:` -- `muster` on the text, optionally `zweck` on
@@ -37,7 +38,8 @@ the purpose, `konto` for one account only, `betrag` for one amount, `von` / `bis
 service whose statements begin late: before, its top-ups are spending). A rule gives a `kategorie`, or
 `umbuchung: true` for money moved between own accounts (neither income nor spending), and like a contract
 `art: sparen` / `art: tilgung` for money that builds wealth (a saving, the repayment of a private loan); umbuchung rules are tried
-before the contracts, because the top-up of a payment service carries the name of the shop it pays. Where
+before the contracts, because the top-up of a payment service carries the name of the shop it pays. `bewusst: true`
+says the category is meant although other bookings or years say otherwise (taxde/auffaellig.py). Where
 several contracts match one booking (two loans at one bank), the one of the booking's amount wins. What
 nothing matches is listed as not classified, so the statements are complete when that list is empty.
 """
@@ -71,6 +73,7 @@ class Buchung:
     regel: str = ""
     art: str = ""               # sparen / tilgung (from its contract or rule): builds wealth, is no spending
     saldo_vorher: D = None      # the first row of a CSV with balances: the balance before it
+    nr: int = 0                 # its place in a file whose balances prove the order; 0: the file proves none
     einzeln: bool = False       # its rule names the amount: written for this very booking
     wertpapier: str = ""        # the contract note it pays (taxde/wertpapiere.py)
 
@@ -78,7 +81,7 @@ class Buchung:
         return {"konto": self.konto, "datum": self.datum.isoformat(), "betrag": self.betrag, "text": self.text,
                 "zweck": self.zweck[:grenzen.ZWECK_ZEICHEN], "datei": self.datei, "kategorie": self.kategorie, "vertrag": self.vertrag,
                 "regel": self.regel, "umbuchung": self.umbuchung, **({"art": self.art} if self.art else {}),
-                **({"einzeln": True} if self.einzeln else {})}
+                **({"nr": self.nr} if self.nr else {}), **({"einzeln": True} if self.einzeln else {})}
 
 
 # ------------------------------------------------------------------ files
@@ -136,6 +139,21 @@ def pdf_buchungen(text: str, cfg: dict, konto: str, datei: str = "") -> tuple:
         elif aktuell is not None and z.strip():
             aktuell.zweck = (aktuell.zweck + " " + z.strip()).strip()
     return salden[0], salden[1], buchungen
+
+
+def pdf_stand(text: str, cfg: dict, konto: str) -> str:
+    """The day a statement gives itself, ISO; "" where `stand:` is not asked for."""
+    if "stand" not in cfg:
+        return ""
+    if "(?P<datum>" not in (m := _muster(cfg, "stand", konto)).pattern:
+        raise ValueError(f"haushalt.konten: {konto}: pdf.stand braucht die Gruppe (?P<datum>...)")
+    m = m.search(text)
+    return datetime.strptime(m.group("datum"), cfg.get("datumsformat", "%d.%m.%Y")).date().isoformat() if m else ""
+
+
+def _nummerieren(buchungen: list):
+    for nr, b in enumerate(buchungen, 1):
+        b.nr = nr
 
 
 def csv_buchungen(pfad: Path, cfg: dict, konto: str) -> tuple:
@@ -208,10 +226,16 @@ def einlesen(konten: list, basis, jahr: int, h):
         if "pdf" in k:
             vorher = None
             for p in liste:
-                alt, neu, b = pdf_buchungen(pdf_text(p), k["pdf"], name, p.name)
+                text = pdf_text(p)
+                alt, neu, b = pdf_buchungen(text, k["pdf"], name, p.name)
                 summe = sum((x.betrag for x in b), D("0"))
                 a = {"datei": p.name, "alter_saldo": alt, "neuer_saldo": neu, "buchungen": len(b), "summe": summe,
                      "von": _von(b), "bis": _bis(b)}
+                if "stand" in k["pdf"]:
+                    if not (a_stand := pdf_stand(text, k["pdf"], name)):
+                        h.befunde.append(f"Konto {name}: {p.name}: kein Datum des Auszugs gefunden (pdf.stand)")
+                    a["stand"] = a_stand
+                _nummerieren(b)
                 if alt is not None and neu is not None and alt + summe != neu:
                     h.befunde.append(f"Konto {name}: {p.name}: alter Saldo {fmt(alt)} + {len(b)} Buchungen "
                                      f"({fmt(summe)}) ergibt {fmt(alt + summe)} €, nicht den neuen Saldo {fmt(neu)} € "
@@ -233,6 +257,8 @@ def einlesen(konten: list, basis, jahr: int, h):
             for p in liste:
                 b, bef, saldo = csv_buchungen(p, k["csv"], name)
                 h.befunde += bef
+                if k["csv"].get("saldo"):
+                    _nummerieren(b)
                 info["auszuege"].append({"datei": p.name, "buchungen": len(b), "summe": sum((x.betrag for x in b), D("0")),
                                          "alter_saldo": b[0].saldo_vorher if b else None, "neuer_saldo": saldo,
                                          "geht_auf": not bef and saldo is not None, "von": _von(b), "bis": _bis(b)})
@@ -275,7 +301,7 @@ def _regel(r: dict) -> dict:
         raise ValueError(f"haushalt.regeln: {name!r}: kategorie oder umbuchung: true fehlt")
     if str(r.get("art") or "") not in ARTEN:
         raise ValueError(f"haushalt.regeln: {name!r}: art {r['art']!r}, erlaubt: {', '.join(a for a in ARTEN if a)}")
-    unbekannt = set(r) - {"muster", "zweck", "konto", "betrag", "von", "bis", "kategorie", "umbuchung", "art", "notiz"}
+    unbekannt = set(r) - {"muster", "zweck", "konto", "betrag", "von", "bis", "kategorie", "umbuchung", "art", "notiz", "bewusst"}
     if unbekannt:
         raise ValueError(f"haushalt.regeln: {name!r}: unbekannte Angabe {', '.join(sorted(unbekannt))}")
     for k in ("von", "bis"):
@@ -318,7 +344,7 @@ def zuordnen(h, regeln: list):
         for r, m in uebrige:
             if _passt(m, b):
                 genutzt[id(r)] += 1
-                b.regel, b.einzeln = m["name"], m["betrag"] is not None
+                b.regel, b.einzeln = m["name"], m["betrag"] is not None or bool(r.get("bewusst"))
                 b.kategorie, b.art = str(r["kategorie"]), str(r.get("art") or "")
                 break
     for r, m in regeln:
