@@ -33,6 +33,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/arbeitstage.py` | working days in Berlin, to check office and home-office days |
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
+| `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
 | `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
 | `example/` | three **fictitious** returns with randomly drawn amounts, and their accepted result `Steuererklärungen.json` |
@@ -61,6 +62,9 @@ imports work without it.
     python pytaxde.py example --anzeigen                       the viewer in the browser
     python pytaxde.py example --alles [--json] [--mit-tests] [--anzeigen]
                                                                all checks at once, exit status 0 only if all pass
+
+    python -m taxde.wertkurve 9000 --datum 2023-04-01 --erstzulassung 2015-06-01
+                                                               what a car is worth today by the usual curve
 
 **German on purpose.** Keys, identifiers and output use the words of the forms (Werbungskosten,
 Anlage N, Zeile 62), because that is what has to be found again in ELSTER. The documentation is
@@ -337,7 +341,10 @@ haushalt:
     - {bezeichnung: Auto, typ: fahrzeug, stand: 2026-12-31, betrag: 9000, kauf: {datum: 2026-04-01, betrag: 10000}}
                                  # kauf/verkauf in the year: booked at that price, the rest is a change in value;
                                  # sold: betrag 0. The payment itself needs a rule with `art: sparen`;
-                                 # verkauf: {datum, betrag, geschaetzt} shows the price against the estimate
+                                 # verkauf: {datum, betrag, geschaetzt} shows the price against the estimate;
+                                 # wertkurve: {erstzulassung: 2021-05-01, datum: 2026-04-01, betrag: 10000} instead of
+                                 # betrag and geschaetzt: the value on the day of stand, or of the sale, reckoned
+                                 # from this known one by the usual curve (taxde/wertkurve.py)
   vorjahr: "Steuererklärung 2025.yaml"   # what is not valued again this year comes from there (kept once)
   anwartschaften:                # pensions promised, per month; shown with their receipts, not part of the wealth
     - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02}

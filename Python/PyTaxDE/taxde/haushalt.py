@@ -33,6 +33,9 @@ year, and so the two can be checked against each other.
                                   # sold in the year: betrag 0. The bookings of the price have a rule with `art: sparen`
                                   # verkauf: {datum, betrag, geschaetzt: 8200} -- what it was estimated at on that day:
                                   # the books then show the price's difference to it on its own
+                                  # wertkurve: {erstzulassung, datum, betrag} instead of betrag (and of geschaetzt): a
+                                  # car's value on the day of `stand`, or of the sale (betrag is then 0 by itself),
+                                  # reckoned from the known one on `datum` by the usual curve (taxde/wertkurve.py)
       anwartschaften:     # a pension promised, per month: shown with its receipt, never part of the wealth
         - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02,
            belege: ["Renteninformation 2026.pdf"]}
@@ -64,7 +67,7 @@ from decimal import ROUND_HALF_UP
 from decimal import Decimal as D
 from pathlib import Path
 
-from . import grenzen
+from . import grenzen, wertkurve
 from .kontoauszug import ARTEN, einlesen, zuordnen
 from .posten import als_liste, cent, dec, fmt, monat, muster, tag, text_monat, zahl
 from .posten import datum  # noqa: F401 -- the household's date reading, as before also taxde.haushalt.datum
@@ -202,8 +205,20 @@ def _bauteile(p: dict, z: Zeile, h: Haushalt):
 
 
 # ------------------------------------------------------------------ wealth, loans, exemption orders
+def _nach_kurve(p: dict, name: str) -> dict:
+    """The asset with the figures its `wertkurve:` stands for: the value on its date, or sold, the estimate on that day."""
+    verkauf = p.get("verkauf")
+    if "betrag" in p and not verkauf or isinstance(verkauf, dict) and "geschaetzt" in verkauf:
+        raise ValueError(f"haushalt.vermoegen: {name}: wertkurve rechnet betrag und geschaetzt aus, beides nicht angeben")
+    if isinstance(verkauf, dict) and "datum" in verkauf:
+        return {"betrag": 0, **p, "verkauf": {**verkauf, "geschaetzt": wertkurve.aus_angabe(p["wertkurve"], name, verkauf["datum"])}}
+    return {**p, "betrag": wertkurve.aus_angabe(p["wertkurve"], name, p["stand"])} if "stand" in p else p
+
+
 def _vermoegen(p: dict, jahr: int, h: Haushalt) -> dict:
     name = p.get("bezeichnung") or "?"
+    if "wertkurve" in p:
+        p = _nach_kurve(p, name)
     for k in ("typ", "stand", "betrag"):
         if k not in p:
             raise ValueError(f"haushalt.vermoegen: {name}: {k} fehlt")
