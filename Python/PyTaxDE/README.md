@@ -460,7 +460,8 @@ Vorlage.html` beside `Steuererklärungen.json`, else `taxde/geschaeftsbericht.vo
 `{% if ausgaben("Cloud") > 1000 %} ... {% endif %}`; what there is stands in `taxde/geschaeftsbericht.py`. So one template does
 for all years: `{% if vermoegen("Immobilien") %}` is about the house, `{% if not vermoegen("Immobilien") %}` about the rent before it. Once the folder has
 its own template, `--export` and `--alles` make the reports anew each time, from the year of its line `{% set ab_jahr = 2025 %}`
-on, and the viewer's overview links them.
+on, and the viewer's overview links them. Whoever puts the viewer on a site of their own can add other pages to it there:
+`seiten` in its `daten.json`, a name and an address each.
 
 | | [Beancount](https://github.com/beancount/beancount) `Haushalt.beancount` | [XBRL](https://www.xbrl.org/) `Haushalt.xbrl` with its taxonomy |
 |---|---|---|
