@@ -48,6 +48,8 @@ def _dateien(block: dict, schluessel: str) -> list:
     for p in h.get("vermoegen", []) + h.get("anwartschaften", []) + h.get("kredite", []):
         for b in p.get("belege") or []:
             out += b["dateien"]
+    for b in h.get("buchungen") or []:
+        out += b.get("belege") or []
     return out
 
 

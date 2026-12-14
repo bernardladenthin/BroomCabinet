@@ -7,7 +7,7 @@
 A bank statement proves that money moved, not what for. So every booking but a transfer between own accounts has the best
 of these:
 
-    Beleg      a regular receipt stands for it (taxde/regelmaessig.py)
+    Beleg      a regular receipt stands for it (taxde/regelmaessig.py), or one it was given (taxde/belegzuordnung.py)
     gefunden   a receipt that some return, value or entry names says its amount and a day near it, and a word or number of
                the booking that hardly any other receipt has
     Vertrag    it belongs to a contract of the plan, whose amount and rhythm are known
