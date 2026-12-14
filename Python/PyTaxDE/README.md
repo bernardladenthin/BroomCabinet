@@ -35,6 +35,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
+| `taxde/amtlich.py` | `--amtlich`: the tax office's calculation, read from ELSTER's PDF files, against the return |
 | `taxde/export_z3.py` | `--z3`: the books and returns as tables with `index.xml`, as a tax auditor takes them over |
 | `taxde/belegquote.py` | `--belegquote`: how much of the money a receipt stands for, and a sample drawn by amount |
 | `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others |
@@ -47,6 +48,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
 | `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `amtlich_test.py` | ELSTER's documents in invented texts, line by line |
 | `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
 | `belegquote_test.py` | receipts found by amount, day and word; the sample |
 | `fehlerprobe_test.py` | planted errors, unusual categories, the household's part of the self-test |
@@ -241,6 +243,13 @@ ELSTER shows with it) into a `bescheid:` block — up to 24 of them, from `brutt
 (`BESCHEID_FELDER` in `taxde/simulation.py` lists them; a misspelt key is reported, not ignored).
 Each one is compared on every run, so a mistake shows at the step where it happens, not only in
 the refund.
+
+`--amtlich` does it without copying: ELSTER hands the tax office's own calculation out as a PDF with text, before sending
+("Steuerberechnung") and with the notice ("Bescheiddaten", "Berechnung des Finanzamts", "Vergleich"). Name these files under
+`bescheid: belege:`, and some 15 to 35 lines of each are read and compared with the simulation and with what was typed in;
+`--alles` does so too. Before filing, hand it the file itself: `--amtlich Steuerberechnung.pdf`. That is the tax
+administration's program as the judge, without a registration: the program itself (ERiC) and the format of the returns
+are given to registered makers of software only, so nothing here sends or validates a return.
 
 The levers it reports, for example:
 

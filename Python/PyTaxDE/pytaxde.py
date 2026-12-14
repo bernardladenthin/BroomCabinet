@@ -26,6 +26,8 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
                                                           --json writes them too
     python pytaxde.py D:\data\Steuer --gegenrechnung          the tax worked out again by GETTSIM, if installed
                                                           (taxde/gegenrechnung.py)
+    python pytaxde.py D:\data\Steuer --amtlich [a.pdf]        the tax office's own calculation, read from the PDF files ELSTER
+                                                          gives, against the return line by line (taxde/amtlich.py)
     python pytaxde.py D:\data\Steuer --z3                     the books and returns as a tax auditor takes data over:
                                                           tables with index.xml (taxde/export_z3.py)
     python pytaxde.py D:\data\Steuer --belegquote [25]        how much of the money a receipt stands for, and a sample of
@@ -57,7 +59,7 @@ from pathlib import Path
 
 from taxde.ergebnis import als_json, lesen, text, unterschiede
 from taxde.posten import fmt, tag
-from taxde.rechner import belege, belege_pruefen, dateinamen_in_kommentaren, laden, rechne
+from taxde.rechner import belege, belege_basis, belege_pruefen, dateinamen_in_kommentaren, laden, rechne
 
 
 def bescheid_betrag(name: str, x) -> str:
@@ -508,6 +510,67 @@ def gegenrechnung_zeigen(ordner, yamls, details=True, jahre=()) -> int:
 
 
 # ------------------------------------------------------------------ receipts
+def amtlich_zeigen(yamls, dateien=(), details=True) -> int:
+    """The tax office's own calculations (PDF files from ELSTER) against the returns; 1 if a line differs.
+
+    Without `dateien` those named under `bescheid: belege:`. A calculation from before the notice may differ where the
+    notice of the same year does not: rules change in between."""
+    from taxde import amtlich
+    from taxde.kontoauszug import pdf_text
+    code, je_jahr = 0, {}
+
+    def lies(p):
+        try:
+            return amtlich.lesen(pdf_text(p))
+        except Exception as grund:                           # a broken or protected file, or pypdf is missing
+            print(f"  {p.name}: nicht lesbar: {grund}")
+            return None
+
+    gewollt = [(Path(d), lies(Path(d))) for d in dateien]
+    for p, a in gewollt:
+        if a is None:
+            print(f"  {p.name}: keine Berechnung oder Bescheiddaten von ELSTER mit Text")
+            code = 1
+        elif a.jahr not in {int(laden(y)["jahr"]) for y in yamls}:
+            print(f"  {p.name}: für {a.jahr} gibt es hier keine Erklärung")
+            code = 1
+    for y in yamls:
+        daten = laden(y)
+        jahr = int(daten["jahr"])
+        docs = [(p, a) for p, a in gewollt if a and a.jahr == jahr] if dateien else \
+               [(p, a) for p in amtlich.dokumente(daten, belege_basis(y, daten)) if (a := lies(p))]
+        if not docs:
+            continue
+        s = rechne(y).simulation
+        abgetippt = {k: D(str(v)) for k, v in (daten.get("bescheid") or {}).items() if k not in ("datum", "belege", "notiz")}
+        mit_bescheid = any(a.jahr == jahr and a.art != amtlich.BERECHNUNG for _, a in docs)
+        for p, a in docs:
+            if a.jahr != jahr:
+                print(f"  {jahr} {p.name}: gehört zu {a.jahr}, steht aber in der Erklärung {jahr}")
+                code = 1
+                continue
+            zeilen = amtlich.vergleichen(a, s.bescheid, abgetippt)
+            je_jahr[jahr] = max(je_jahr.get(jahr, 0), len(zeilen))
+            ab = [(k, v, g) for k, v, g, _ in zeilen if g is not None and g != v]
+            tipp = [(k, v, t) for k, v, _, t in zeilen if t is not None and t != v]
+            ohne = [k for k, _, g, _ in zeilen if g is None]
+            alt = a.art == amtlich.BERECHNUNG and mit_bescheid
+            code |= int(bool(ab or tipp) and not alt)
+            if details or ab or tipp or ohne:
+                print(f"  {jahr} {a.art + ':':<28} {len(zeilen) - len(ab) - len(ohne)} von {len(zeilen)} Zeilen gleich"
+                      + (f", {len(ohne)} hier nicht gerechnet ({', '.join(ohne)})" if ohne else "")
+                      + ("; der Bescheid ist jünger und gilt" if alt and ab else ""))
+            for k, v, g in ab:
+                print(f"      {k.replace('_', ' '):<44} amtlich {fmt(v):>12} €   hier {fmt(g):>12} €")
+            for k, v, t in tipp if not alt else ():
+                print(f"      {k.replace('_', ' '):<44} amtlich {fmt(v):>12} €   unter bescheid: abgetippt {fmt(t):>12} €")
+    if not je_jahr and not code:
+        print("  keine amtliche Berechnung dabei (PDF von ELSTER, unter bescheid: belege: genannt)")
+    elif not details and not code:
+        print(f"  {mehrzahl(len(je_jahr), 'Jahr')} ({min(je_jahr)} bis {max(je_jahr)}), jede gelesene Zeile gleich")
+    return code
+
+
 def belegquote_zeigen(ordner, anzahl, jahre=()) -> int:
     """How many per cent of the money a receipt stands for, what has none, and a sample to check by hand."""
     from collections import Counter
@@ -609,6 +672,8 @@ def ordner_modus(a) -> int:
         return json_schreiben(ordner, yamls if a.jahr else None)
     if a.gegenrechnung:
         return gegenrechnung_zeigen(ordner, yamls, jahre=a.jahr or ())
+    if a.amtlich is not None:
+        return amtlich_zeigen(yamls, a.amtlich)
     if a.z3:
         return z3_zeigen(ordner, a.jahr or ())
     if a.belegquote is not None:
@@ -689,6 +754,9 @@ def alles(a, ordner, yamls) -> int:
     schritt("Gegenrechnung der Steuer mit GETTSIM")
     if gegenrechnung_zeigen(ordner, yamls, details=False, jahre=a.jahr or ()):
         fehler.append("Gegenrechnung")
+    schritt("Amtliche Berechnungen (ELSTER, Bescheid)")
+    if amtlich_zeigen(yamls, details=False):
+        fehler.append("Amtliche Berechnungen")
     schritt("Todos")
     from taxde.todos import lesen as todos_lesen
     for y in yamls:
@@ -740,6 +808,9 @@ def main(argv=None):
     ap.add_argument("--gegenrechnung", action="store_true",
                     help="die Steuer mit GETTSIM nachrechnen, wenn es installiert ist (Umgebungsvariable PYTAXDE_GETTSIM); "
                          "Exit 1 bei einer Abweichung")
+    ap.add_argument("--amtlich", nargs="*", metavar="PDF",
+                    help="die amtliche Berechnung aus den PDF-Dateien von ELSTER Zeile für Zeile mit der eigenen vergleichen "
+                         "(Standard: die unter bescheid: belege: genannten; oder eine Datei, etwa die Steuerberechnung vor dem Absenden)")
     ap.add_argument("--z3", action="store_true",
                     help="Ordner: Buchführung und Steuererklärungen als Tabellen mit index.xml für die Betriebsprüfung schreiben "
                          "(Export/Z3), zurücklesen und prüfen; mit --jahr nur diese")
