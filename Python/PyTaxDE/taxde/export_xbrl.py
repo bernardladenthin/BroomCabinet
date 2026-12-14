@@ -22,7 +22,7 @@ from decimal import Decimal as D
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape, quoteattr
 
-from .buchfuehrung import AKTIVA, AUSGABEN, EINNAHMEN, OFFEN, SCHULDEN, WERT, Buecher, teile, uebersicht
+from .buchfuehrung import AUSGABEN, EINNAHMEN, OFFEN, WERT, Buecher, haben_und_soll, teile, uebersicht
 
 NAME = "Haushalt"
 NS = "https://github.com/bernardladenthin/BroomCabinet/PyTaxDE/haushalt"
@@ -36,6 +36,7 @@ class _Bericht:
         self.posten = {}                         # item -> (label, "instant" | "duration", "debit" | "credit" | None)
         self.baeume = {r: [] for r in ROLLEN}    # part -> (parent or None, item, weight in the parent's sum)
         self.fakten = []                         # (item, year, amount)
+        self.teile = {}                          # (item of the sum, kind or group as the books name it) -> item
 
     def neu(self, rolle, name, titel, art, seite=None, eltern=None, gewicht=1) -> str:
         """An item, once per name and title; two titles that give the same name get a number."""
@@ -55,7 +56,7 @@ def _name(*teile) -> str:
     return "_".join("".join(w) or "Posten" for w in woerter)
 
 
-def _bericht(b: Buecher) -> _Bericht:
+def bericht(b: Buecher) -> _Bericht:
     r = _Bericht()
     bilanz, ergebnis, aenderung = ROLLEN
     r.neu(bilanz, "SummeAktiva", "Summe Aktiva", "instant", "debit")
@@ -70,27 +71,25 @@ def _bericht(b: Buecher) -> _Bericht:
     r.neu(aenderung, "Wertaenderung", "Wertänderung", "duration", None, "VeraenderungReinvermoegen")
     r.neu(aenderung, "Offen", "Offen (durch keine Buchung erklärt)", "duration", None, "VeraenderungReinvermoegen")
     for u in uebersicht(b):
-        jahr, stand, bew = u["jahr"], b.stand(u["bis"]), b.bewegung(u["jahr"])
-        # by its sign, not by its account: an overdrawn account is a debt
-        haben, soll = {}, {}
-        for k, v in stand.items():
-            if k[0] in (AKTIVA, SCHULDEN) and v:
-                art = k[1] if k[0] == AKTIVA or k[1] == "Kredite" else "Sonstige"
-                (haben if v > 0 else soll)[art] = (haben if v > 0 else soll).get(art, D("0")) + abs(v)
+        jahr, bew = u["jahr"], b.bewegung(u["jahr"])
+        haben, soll = ({art: sum((v for (a, _), v in z.items() if a == art), D("0")) for art, _ in z} for z in haben_und_soll(b, u["bis"]))
         for eltern, arten, seite in (("SummeAktiva", haben, "debit"), ("Schulden", soll, "credit")):
             vorn = "Aktiva" if seite == "debit" else "Schulden"
             for k, v in sorted(arten.items()):
-                r.fakten.append((r.neu(bilanz, _name(vorn, k), f"{k} (überzogen)" if vorn == "Schulden" and k == "Konto" else k,
-                                       "instant", seite, eltern), jahr, v))
+                r.teile[eltern, k] = r.neu(bilanz, _name(vorn, k), {"Konto": "Konto (überzogen)", "Bausparen": "Bausparen (im Minus)"}.get(k, k) if vorn == "Schulden" else k,
+                                           "instant", seite, eltern)
+                r.fakten.append((r.teile[eltern, k], jahr, v))
         a, s = sum(haben.values(), D("0")), sum(soll.values(), D("0"))
         r.fakten += [("SummeAktiva", jahr, a), ("Schulden", jahr, s), ("Reinvermoegen", jahr, a - s), ("SummePassiva", jahr, a)]
         for wurzel, seite, f in ((EINNAHMEN, "credit", -1), (AUSGABEN, "debit", 1)):
             for k, v in teile({k: v for k, v in bew.items() if k[:2] != WERT}, (wurzel,)).items():
-                r.fakten.append((r.neu(ergebnis, _name(wurzel, k), k, "duration", seite, _name(wurzel)), jahr, f * v))
+                r.teile[wurzel, k] = r.neu(ergebnis, _name(wurzel, k), k, "duration", seite, _name(wurzel))
+                r.fakten.append((r.teile[wurzel, k], jahr, f * v))
         for wurzel, eltern in ((WERT, "Wertaenderung"), (OFFEN, "Offen")):
             for k, v in teile(bew, wurzel).items():
                 titel = {"NichtZugeordnet": "Nicht zugeordnet", "OhneTyp": "Konten ohne typ:"}.get(k, k)
-                r.fakten.append((r.neu(aenderung, _name(eltern, k), titel, "duration", None, eltern), jahr, -v))
+                r.teile[eltern, k] = r.neu(aenderung, _name(eltern, k), titel, "duration", None, eltern)
+                r.fakten.append((r.teile[eltern, k], jahr, -v))
         r.fakten += [("Einnahmen", jahr, u["einnahmen"]), ("Ausgaben", jahr, u["ausgaben"]),
                      ("Ersparnis", jahr, u["einnahmen"] - u["ausgaben"]), ("Wertaenderung", jahr, u["wertaenderung"]),
                      ("Offen", jahr, u["offen"]), ("VeraenderungReinvermoegen", jahr, u["veraenderung"])]
@@ -173,7 +172,7 @@ def _instanz(b: Buecher, r: _Bericht) -> str:
 
 def xbrl(b: Buecher) -> dict:
     """File name -> text."""
-    r = _bericht(b)
+    r = bericht(b)
     return {f"{NAME}.xbrl": _instanz(b, r), f"{NAME}.xsd": _schema(r), f"{NAME}_lab.xml": _bezeichnungen(r),
             f"{NAME}_pre.xml": _baum(r, "presentation"), f"{NAME}_cal.xml": _baum(r, "calculation")}
 

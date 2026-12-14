@@ -42,6 +42,7 @@ AKTIVA, SCHULDEN, KAPITAL, EINNAHMEN, AUSGABEN = "Vermögen", "Schulden", "Eigen
 ANFANG = (KAPITAL, "Anfangsbestand")
 OFFEN = (KAPITAL, "Offen")
 OHNE_TYP = OFFEN + ("OhneTyp",)                   # the accounts whose statements are read, but without a `typ:`
+LIQUIDE = (AKTIVA, "Konto")                       # the accounts and the cash
 WERT = (EINNAHMEN, "Wertänderung")
 ZINSEN = (AUSGABEN, "Zinsen")
 # valued, not moved: between two dates their value changes by itself (a depot too, if its contract notes are read).
@@ -468,6 +469,26 @@ def buecher(daten: dict) -> Buecher:
     bau.b.saetze.sort(key=lambda s: s.datum)                 # stable: what was booked first stays first
     bau.b.salden.sort(key=lambda s: (s.datum, s.konto))
     return bau.b
+
+
+def haben_und_soll(b: Buecher, bis) -> tuple:
+    """What is owned and what is owed on a day, each {(kind, name): amount}, by its sign and not by its account: an overdrawn
+    one is a debt. "Giro (Dezember, vorläufig)" beside "Giro" is the same account."""
+    stand = {k: v for k, v in b.stand(bis).items() if v and k[0] in (AKTIVA, SCHULDEN)}
+    konten = [b.namen.get(k, k[-1]) for k in stand if k[:2] == LIQUIDE]
+    je = {}
+    for k, v in stand.items():
+        n = b.namen.get(k, k[-1])
+        art = k[1] if k[0] == AKTIVA or k[1] == "Kredite" else "Sonstige"
+        if k[:2] == LIQUIDE:
+            n = next((x for x in konten if x != n and n.startswith(f"{x} (")), n)
+        je[k[0], art, n] = je.get((k[0], art, n), NULL) + v
+    haben, soll = {}, {}
+    for (_, art, n), v in je.items():
+        if v:
+            z = haben if v > 0 else soll
+            z[art, n] = z.get((art, n), NULL) + abs(v)
+    return haben, soll
 
 
 def uebersicht(b: Buecher) -> list:

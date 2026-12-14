@@ -350,16 +350,23 @@ def export_schreiben(daten, ordner) -> None:
         print(f"Buchführung nicht exportiert: {grund}")
 
 
-def berichte_schreiben(ordner, export_ordner, pruefungen, jahre=()) -> int:
-    """The annual reports beside Steuererklärungen.json, from the two export files; without `jahre` those the template asks for."""
-    from taxde import gesamt, geschaeftsbericht
+def berichte_schreiben(ordner, export_ordner, texte, pruefungen, jahre=()) -> int:
+    """The annual reports beside Steuererklärungen.json, from the two export files, and Arelle's word on them; without `jahre`
+    those the template asks for."""
+    from taxde import export, gesamt, geschaeftsbericht
     try:
-        for datei in geschaeftsbericht.schreiben(export_ordner, gesamt.datei(ordner).parent, jahre, pruefungen):
-            print(f"  {datei}")
+        dateien = geschaeftsbericht.schreiben(export_ordner, gesamt.datei(ordner).parent, jahre, pruefungen)
     except ValueError as grund:
         print(f"  FEHLER: Geschäftsbericht nicht geschrieben: {grund}")
         return 1
-    return 0
+    for datei in dateien:
+        print(f"  {datei}")
+    befunde = export.berichte_pruefen(dateien, texte) if dateien else None
+    if befunde is not None:
+        print(f"  Arelle: {'Die Zahlen in den Berichten (Inline XBRL) gehen auf' if not befunde else 'FEHLER'}")
+        for z in befunde[:20]:
+            print(f"    {z[:300]}")
+    return int(bool(befunde))
 
 
 def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
@@ -382,7 +389,7 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
         auffaellige_zeigen(daten, details)
         if berichte is not None or geschaeftsbericht.eigene_vorlage(gesamt.datei(ordner).parent):
             print("\n  Geschäftsberichte:")
-            code = berichte_schreiben(ordner, ziel, pruefungen, berichte or ()) or code
+            code = berichte_schreiben(ordner, ziel, texte, pruefungen, berichte or ()) or code
     return code
 
 

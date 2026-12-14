@@ -37,6 +37,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
 | `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
+| `taxde/inline_xbrl.py` | the figures of that report as Inline XBRL, so that Arelle can check the page itself |
 | `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
 | `example/` | three **fictitious** returns with randomly drawn amounts, and their accepted result `Steuererklärungen.json` |
@@ -537,6 +538,12 @@ The checking programs are optional; without them the files are written and the c
     set PYTAXDE_WERKZEUGE=<folder>/Scripts                            where --export and --alles look, besides the PATH
 
 Every file in `Export/` is output and holds the whole household: keep it where the returns are.
+
+The report is Inline XBRL 1.1, the form in which listed companies in the EU file theirs (`taxde/inline_xbrl.py`): every printed
+amount that is an item of `Haushalt.xbrl` carries its name, year and sign, in the tables and in the sentences of the template
+alike. So Arelle, if installed, checks the page people read: it takes the figures out of it, adds them up again and refuses a
+figure that stands there with two values. Items of the two years that no table shows are in the hidden part, the page is as
+complete as the XBRL file. The standard asks for strict XHTML; the template may stay plain HTML, it is converted.
 
 ## Your own returns stay with you
 

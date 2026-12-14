@@ -25,9 +25,9 @@ from unittest import mock
 
 import pytaxde
 from export_test import daten
-from taxde import export, export_beancount, export_xbrl, geschaeftsbericht as g
+from taxde import export, export_beancount, export_xbrl, geschaeftsbericht as g, inline_xbrl as ix
 from taxde.anzeige import server
-from taxde.buchfuehrung import buecher, uebersicht
+from taxde.buchfuehrung import AKTIVA, LIQUIDE, buecher, haben_und_soll, uebersicht
 
 JINJA = unittest.skipUnless(importlib.util.find_spec("jinja2"), "Jinja2 nicht installiert")
 
@@ -98,6 +98,20 @@ class Zahlen(unittest.TestCase):
         fluss = g.kapitalfluss(self.b, 2024)
         self.assertEqual((fluss["Zinsen"], fluss[g.TILGUNG], fluss[g.SPAREN]), (D(-10), D(-100), D(-450)))
 
+    def test_below_zero_is_a_debt_in_both_exports(self):
+        giro = next(k for k in self.b.namen if k[:2] == LIQUIDE)
+        neu = {k: (*LIQUIDE, k) for k in ("Dezember", "Zweites")}
+        self.b.namen |= {neu["Dezember"]: f"{self.b.namen[giro]} (Dezember, vorläufig)", neu["Zweites"]: "Zweites"}
+        stand = {giro: D(50), neu["Dezember"]: D(-80), neu["Zweites"]: D(-7), (AKTIVA, "Bausparen", "Vertrag"): D(-3), (AKTIVA, "Depot", "D"): D(9)}
+        self.b.stand = lambda bis: stand
+        haben, soll = haben_und_soll(self.b, None)
+        self.assertEqual((haben, soll), ({("Depot", "D"): D(9)}, {("Konto", self.b.namen[giro]): D(30), ("Konto", "Zweites"): D(7), ("Bausparen", "Vertrag"): D(3)}))
+        x = g.bilanz(self.b, 2024)
+        self.assertEqual((x["summe"], sum(x["schulden"].values())), (D(9), D(40)))
+        self.assertIn("Vertrag (im Minus)", x["schulden"])
+        w = ix.Werte(self.b).betraege
+        self.assertEqual((w["SummeAktiva", 2024], w["Schulden", 2024], w["Schulden_Konto", 2024]), (D(9), D(40), D(37)))
+
     def test_single_figures(self):
         z = g.Bericht(self.b, 2024, heute=date(2025, 3, 1))
         self.assertEqual((z.einnahmen("Gehalt"), z.einnahmen("gehalt", 2023)), (D(0), D(2000)))
@@ -132,6 +146,59 @@ class Zahlen(unittest.TestCase):
 
 
 @JINJA
+class Inline(unittest.TestCase):
+    """The figures of the page as items of the XBRL report (taxde/inline_xbrl.py)."""
+    def setUp(self):
+        self.b = buecher(mit_kredit())
+
+    def seite(self, vorlage, jahr=2024):
+        return g.fuellen(vorlage, g.Bericht(self.b, jahr, heute=date(2026, 3, 1)))
+
+    def soll(self, *jahre):
+        return {k: v for k, v in ix.Werte(self.b).betraege.items() if k[1] in jahre}
+
+    def test_the_page_is_as_complete_as_the_xbrl_report(self):
+        v = g.VORLAGE_MITGELIEFERT.read_text(encoding="utf-8")
+        for j in (2023, 2024, 2025):
+            da = ix.lesen(self.seite(v, j))                       # and where the year before began, the end of the one before that
+            self.assertEqual(da, self.soll(j, j - 1) | {k: w for k, w in self.soll(j - 2).items() if k == ("Reinvermoegen", j - 2)})
+        self.assertEqual(ix.lesen(self.seite("<h2>Nichts</h2>")), self.soll(2024, 2023))     # all of it hidden
+
+    def test_only_an_item_is_called_one(self):
+        t = self.seite("<h2>A</h2>{{ ausgaben()|euro }} {{ (ausgaben() + 1)|euro }} {{ ausgaben()|ganz }}").split("</ix:header>")[1]
+        self.assertEqual(re.findall(r'name="(\S+)" contextRef="(\S+)" unitRef="EUR" decimals="(\d)"', t),
+                         [("hh:Ausgaben", "duration_2024", "2"), ("hh:Ausgaben", "duration_2024", "0")])
+
+    def test_a_loss_keeps_its_sign(self):
+        t = self.seite("<h2>A</h2>{{ wertaenderung()|euro(true) }}").split("</ix:header>")[1]
+        self.assertRegex(t, r'−<ix:nonFraction [^>]*sign="-">[\d.,]+</ix:nonFraction> €')
+        self.assertEqual(ix.lesen(self.seite("<h2>A</h2>"))["Wertaenderung", 2024], g.Bericht(self.b, 2024).wertaenderung())
+
+    def test_two_values_for_one_item_are_refused(self):
+        t = self.seite("<h2>A</h2>{{ ausgaben()|euro }}{{ ausgaben()|ganz }}")
+        ix.lesen(t)
+        with self.assertRaisesRegex(ValueError, "Ausgaben 2024"):
+            ix.lesen(re.sub(r'(name="hh:Ausgaben" contextRef="duration_2024" unitRef="EUR" decimals="0"[^>]*>)', r"\g<1>9", t))
+
+    def test_html_becomes_xhtml(self):
+        for html, soll in (("<p>a<p>b<br>c", "<p>a</p><p>b<br/>c</p>"), ("<ul><li>a<li>b</ul>", "<ul><li>a</li><li>b</li></ul>"),
+                           ("<section id=k>&nbsp;&amp;</section>", '<div id="k" class="section">\xa0&amp;</div>'),
+                           ('<b data-tip="1 &lt; 2"></b></i><!-- x -->', '<b title="1 &lt; 2"></b>'), ('<tr class=""><td class=n>1<td>2', '<tr><td class="n">1</td><td>2</td></tr>')):
+            self.assertEqual(ix.xhtml(html), soll)
+
+    @unittest.skipUnless(export.werkzeug("arelleCmdLine"), "Arelle nicht installiert")
+    def test_arelle_reads_the_page(self):
+        v = g.VORLAGE_MITGELIEFERT.read_text(encoding="utf-8")
+        texte = export.dateien(self.b)
+        with tempfile.TemporaryDirectory() as t:
+            gut, falsch = Path(t, "gut.html"), Path(t, "falsch.html")
+            gut.write_text(self.seite(v), encoding="utf-8")
+            falsch.write_text(re.sub(r'(name="hh:SummeAktiva" contextRef="instant_2024"[^>]*>)', r"\g<1>9", self.seite(v)), encoding="utf-8")
+            self.assertEqual(export.berichte_pruefen([gut], texte), [])
+            self.assertIn("falsch.html", " ".join(export.berichte_pruefen([gut, falsch], texte)))
+
+
+@JINJA
 class Vorlage(unittest.TestCase):
     def setUp(self):
         self.b = buecher(mit_kredit())
@@ -141,12 +208,12 @@ class Vorlage(unittest.TestCase):
 
     def test_conditions_and_figures(self):
         v = '<h2>A</h2>{% if ausgaben("Essen") > 200 %}viel: {{ ausgaben("Essen")|euro }}{% else %}wenig{% endif %}'
-        self.assertIn("viel: 300,00 €", self.text(v, 2023))
+        self.assertIn("viel: 300,00 €", re.sub(r"</?ix:nonFraction[^>]*>", "", self.text(v, 2023)))
         self.assertIn("wenig", self.text(v, 2024))
 
     def test_the_contents_are_made_from_the_headings(self):
         t = self.text("vorn<h2>Eins &amp; zwei</h2>x<h2>Drei</h2>y")
-        self.assertIn('<li><a href="#k1">Eins &amp; zwei</a></li><li><a href="#k2">Drei</a></li></ol></nav>vorn</section>', t)
+        self.assertIn('<li><a href="#k1">Eins &amp; zwei</a></li><li><a href="#k2">Drei</a></li></ol></div>vorn</div>', t)
 
     def test_a_mistake_is_named_with_its_line(self):
         for v, was in (('\n\n{{ ausgaben("Essne") }}', "Zeile 3.*Essen"), ("\n{% if jahr %}", "Zeile 2"), ("{{ gibtsnicht }}", "gibtsnicht")):
@@ -163,9 +230,9 @@ class Vorlage(unittest.TestCase):
         v = g.VORLAGE_MITGELIEFERT.read_text(encoding="utf-8")
         for j in (2023, 2024, 2025):
             t = self.text(v, j, pruefungen=[("bean-check", "Buchungen", [])])
-            self.assertIn(f"<h1>Geschäftsbericht<br>{j}</h1>", t)
+            self.assertIn(f"<h1>Geschäftsbericht<br/>{j}</h1>", t)
             self.assertIn("gehen alle Summen auf", t)
-            self.assertNotIn("http", t.replace("http://www.w3.org", ""))
+            self.assertNotRegex(t, r'(?<!xlink:)(?:src|href)="(?!#|data:)')              # nothing from outside
         self.assertIn("Rente in Aussicht", self.text(v, 2024))
         self.assertIn("nicht bestätigen", self.text(v, pruefungen=[("bean-check", "Buchungen", ["falsch"])]))
         self.assertIn("nicht bestätigen", self.text(v, pruefungen=[("Arelle", "XBRL", None)]))
@@ -174,8 +241,8 @@ class Vorlage(unittest.TestCase):
         alles = "<h2>A</h2>{{ kennzahlen() }}{{ bilanz() }}{{ ergebnis() }}{{ kapitalfluss() }}{{ erstes_jahr }}"
         erstes, zweites = self.text(alles, 2023), self.text(alles, 2024)
         self.assertNotRegex(erstes, "2022|Vorjahr|Unterschied")
-        self.assertIn("True</section>", erstes)
-        for was in ("2023 in €", "Vorjahr", "Unterschied", "False</section>"):
+        self.assertIn("True</div>", erstes)
+        for was in ("2023 in €", "Vorjahr", "Unterschied", "False</div>"):
             self.assertIn(was, zweites)
 
     def test_from_the_command_line(self):
