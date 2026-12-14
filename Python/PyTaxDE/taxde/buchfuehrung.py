@@ -22,6 +22,8 @@ WHAT IS BOOKED
         Kredite        a loan's balance that its bookings do not give, and its payouts (`auszahlungen:`)
         NichtZugeordnet  bookings no contract and no rule recognises
         OhneTyp        what an account without `typ:` holds: taxde/haushalt.py does not count it as wealth
+A last year that only carries on the one before it (its file prepared, no statement and no new value yet) is left out.
+
 So a transfer to an account without statements (Umbuchungen) and that account's higher balance (Bestand) cancel out
 in `Offen`; what is left there in a year is the change in wealth nobody can explain yet.
 
@@ -68,9 +70,19 @@ class Saldo:
 
 
 @dataclass
+class Angabe:
+    """What is known beside the bookings: a stated value ("wert"), a loan's terms ("kredit"), a pension ("anwartschaft")."""
+    datum: date
+    art: str
+    name: str
+    werte: dict
+
+
+@dataclass
 class Buecher:
     saetze: list = field(default_factory=list)
     salden: list = field(default_factory=list)
+    angaben: list = field(default_factory=list)
     namen: dict = field(default_factory=dict)    # account -> its name in the YAML file
     jahre: dict = field(default_factory=dict)    # year -> (last day with data, the wealth it has to come to)
 
@@ -199,12 +211,24 @@ class _Bau:
         tage += [self._kredit(name, k, jahr) for name, k in kredite.items()]
         tage += [self._wert(name, v, name == depot) for name, v in werte.items()]
 
+        for name, v in werte.items():
+            self._angabe("wert", name, v["stand"], betrag=v["betrag"], typ=v["typ"], stand=_tag(v["stand"]), notiz=v.get("notiz"))
+        for name, k in kredite.items():
+            self._angabe("kredit", name, k["stand_aktuell"], restschuld=k["restschuld_aktuell"], stand=_tag(k["stand_aktuell"]),
+                         rate=k.get("rate"), zinssatz=k.get("zinssatz"), ende=k.get("ende_rechnung"))
+        for a in h.get("anwartschaften") or []:
+            self._angabe("anwartschaft", a["bezeichnung"], a["stand"], erreicht=a["erreicht"], hochgerechnet=a["hochgerechnet"],
+                         ab=a["ab"], stand=_tag(a["stand"]))
+
         self.mit_auszug = {n for n, k in konten.items() if "saldo_ende" in k}
         self.letztes = jahr
         netto = h["summen"]["vermoegen"]["netto"]
         if depot:      # bought or sold after the last depot statement: the household still shows the value stated there
             netto += self.am(self.posten[depot], self.silvester) - werte[depot]["betrag"]
         self.b.jahre[jahr] = (max((t for t in tage if t), default=self.silvester), netto)
+
+    def _angabe(self, art: str, name: str, tag, /, **werte):
+        self.b.angaben.append(Angabe(self._tag_im_jahr(tag), art, name, {k: v for k, v in werte.items() if v not in (None, "")}))
 
     def _im_jahr(self, v: dict, was: str):
         """The purchase or sale of an asset if it falls into this year."""
@@ -283,7 +307,7 @@ class _Bau:
             else:
                 gegen = [(_kategorie(EINNAHMEN if betrag > 0 else AUSGABEN, b), -betrag)]
             self.satz(d, b["text"], (self.posten[b["konto"]], betrag), *gegen, zweck=b["zweck"],
-                      angaben={k: b[k] for k in ("datei", "vertrag", "regel") if b.get(k)})
+                      angaben={k: b[k] for k in ("datei", "vertrag", "regel", "art") if b.get(k)})
         return letzter
 
     def _auszuege(self, name: str, k: dict, jahr: int):
@@ -414,6 +438,12 @@ class NichtMoeglich(ValueError):
     """A folder these books do not cover."""
 
 
+def _nur_vorbereitet(jahr: int, h: dict) -> bool:
+    """A year that so far only carries on the one before: no account, no booking, no value of its own year."""
+    werte = h.get("vermoegen") or []
+    return bool(werte) and not h.get("konten") and not h.get("buchungen") and all(int(str(v["stand"])[:4]) < jahr for v in werte)
+
+
 def buecher(daten: dict) -> Buecher:
     """The books of a folder's Steuererklärungen.json (as gesamt.bauen gives it); without a household, None."""
     je_jahr = {}
@@ -425,6 +455,8 @@ def buecher(daten: dict) -> Buecher:
         if jahr in je_jahr:
             raise NichtMoeglich(f"zwei Haushalte für {jahr} (auch in {quelle}): die Buchführung kennt je Jahr einen")
         je_jahr[jahr] = a["haushalt"]
+    while len(je_jahr) > 1 and _nur_vorbereitet(letztes := max(je_jahr), je_jahr[letztes]):
+        del je_jahr[letztes]                                 # its file is ready, its books have not begun
     if not je_jahr:
         return None
     bau = _Bau(n for h in je_jahr.values() for n, v in _werte(h, {k["bezeichnung"]: k for k in h.get("konten") or []}).items()

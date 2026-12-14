@@ -19,6 +19,7 @@ is called `Haushalt` -- no name, no tax number.
 import re
 from datetime import date
 from decimal import Decimal as D
+from xml.etree import ElementTree
 from xml.sax.saxutils import escape, quoteattr
 
 from .buchfuehrung import AKTIVA, AUSGABEN, EINNAHMEN, OFFEN, SCHULDEN, WERT, Buecher, teile, uebersicht
@@ -175,3 +176,17 @@ def xbrl(b: Buecher) -> dict:
     r = _bericht(b)
     return {f"{NAME}.xbrl": _instanz(b, r), f"{NAME}.xsd": _schema(r), f"{NAME}_lab.xml": _bezeichnungen(r),
             f"{NAME}_pre.xml": _baum(r, "presentation"), f"{NAME}_cal.xml": _baum(r, "calculation")}
+
+
+def lesen(text: str) -> dict:
+    """{year: {"bis": its last day, item: amount}} from a report xbrl() wrote."""
+    out = {}
+    wurzel = ElementTree.fromstring(text)
+    xbrli = "{http://www.xbrl.org/2003/instance}"
+    for c in wurzel.iter(f"{xbrli}context"):
+        if c.get("id").startswith("instant_"):
+            out[int(c.get("id")[8:])] = {"bis": date.fromisoformat(c.find(f".//{xbrli}instant").text)}
+    for e in wurzel:
+        if e.tag.startswith(f"{{{NS}}}"):
+            out[int(e.get("contextRef").rsplit("_", 1)[1])][e.tag.split("}")[1]] = D(e.text)
+    return out

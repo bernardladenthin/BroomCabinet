@@ -34,13 +34,14 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
+| `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
 | `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
 | `example/` | three **fictitious** returns with randomly drawn amounts, and their accepted result `Steuererklärungen.json` |
 | `taxde_test.py` | the rules one by one, every expected figure worked out in a comment |
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
-| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
 | `privacy_test.py` | refuses drive letters, home directories, e-mail addresses, tax numbers, tax IDs and IBANs in this project; given the folder of your real returns, also every word and number of them |
 
 Needs PyYAML (`requirements.txt`); everything else is the standard library. `--help` and the tests'
@@ -450,6 +451,15 @@ and `--alles` only counts it, as a hint.
 `Steuererklärungen.json`, in two open formats; `--json` writes them along with the JSON, and `--alles` has them checked.
 All of it comes from the same data and has to reach the same net wealth in every year (`taxde/buchfuehrung.py`).
 One household per year: with the returns of two people for one year there is no export.
+
+`--bericht 2026` writes the exports and makes an annual report from them: `Geschäftsbericht 2026.html` beside
+`Steuererklärungen.json`, with key figures, balance sheet, income and spending against the year before, cash flow, notes and
+outlook. It is one file without any outside part and prints on A4. The words and the order come from a template in
+[Jinja](https://jinja.palletsprojects.com) (`pip install jinja2`), the same one for every year: `Geschäftsbericht
+Vorlage.html` beside `Steuererklärungen.json`, else `taxde/geschaeftsbericht.vorlage.html`. It can ask for any figure, as in
+`{% if ausgaben("Cloud") > 1000 %} ... {% endif %}`; what there is stands in `taxde/geschaeftsbericht.py`. Once the folder has
+its own template, `--export` and `--alles` make the reports anew each time, from the year of its line `{% set ab_jahr = 2025 %}`
+on, and the viewer's overview links them.
 
 | | [Beancount](https://github.com/beancount/beancount) `Haushalt.beancount` | [XBRL](https://www.xbrl.org/) `Haushalt.xbrl` with its taxonomy |
 |---|---|---|

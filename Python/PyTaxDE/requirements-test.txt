@@ -7,3 +7,5 @@
 PyYAML==6.0.4
 # bean-check, for the exported books (export_test.py); without it those tests are skipped
 beancount==3.2.3
+# the annual report (geschaeftsbericht_test.py); without it those tests are skipped
+Jinja2==3.1.6

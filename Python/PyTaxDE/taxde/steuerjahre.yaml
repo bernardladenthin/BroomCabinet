@@ -747,3 +747,79 @@
                homeoffice: 58, fortbildung: 60, weitere: 62}
     Haushaltsnahe Aufwendungen: {dienstleistungen: 5, handwerker: 6}
     Vorsorgeaufwand: {kv_ueber_basis: 22, wahlleistungen: 27, berufsunfaehigkeit: 45, unfall_haftpflicht_risiko: 46}
+
+2027:
+  # PROVISIONAL, as of 14 December 2026: the law in force, so the tariff and every amount of 2026 go on (§ 32a EStG "from 2026").
+  # The Einkommensteuerreformgesetz 2027 (Bundestag printed paper 21/8235) was still a draft then; once it is promulgated this
+  # block has to follow it: basic allowance 12,564 € with a new tariff, Arbeitnehmer-Pauschbetrag 1,430 €, craftsmen
+  # (§ 35a) 15 % up to 900 €. The ceiling of the pension contributions follows the contribution ceiling 2027 as well.
+  grundfreibetrag: 12348
+  tarif:
+    - {bis: 12348, art: null}
+    - {bis: 17799, art: quadratisch, von: 12348, a: 914.51, b: 1400, c: 0}
+    - {bis: 69878, art: quadratisch, von: 17799, a: 173.10, b: 2397, c: 1034.87}
+    - {bis: 277825, art: linear, satz: 0.42, abzug: 11135.63}
+    - {bis: null, art: linear, satz: 0.45, abzug: 19470.38}
+  soli: {satz: 0.055, freigrenze: 20350, milderung: 0.119}
+  umsatzsteuer: {regel: 0.19, ermaessigt: 0.07}
+
+  # Werbungskosten (§ 9 EStG)
+  arbeitnehmer_pauschbetrag: 1230
+  entfernung: [[null, 0.38]]               # since 2026: 0.38 € from the first kilometre
+  homeoffice_je_tag: 6.00
+  homeoffice_max_tage: 210
+  dienstreise_km_satz: 0.30
+  bewerbung_online_pauschale: 5.00
+  telekom_anteil: 0.20
+  telekom_deckel_monat: 20.00
+  gwg_grenze_netto: 800
+
+  # Other income
+  so_freigrenze_leistungen: 256
+
+  # Sonderausgaben
+  sonderausgaben_pauschbetrag: 36
+  spenden_hoechstsatz: 0.20
+  altersvorsorge_hoechstbetrag: 30826      # § 10 (3): 24.7 % of 124,800 € (ceiling, miners' pension insurance) = 30,825.60, rounded up
+  altersvorsorge_quote: 1.00
+  sonstige_vorsorge_hoechstbetrag: 1900
+  kv_kuerzung_krankengeld: 0.04
+
+  # § 35a EStG
+  p35a_dienstleistung_satz: 0.20
+  p35a_dienstleistung_max: 4000
+  p35a_handwerker_satz: 0.20
+  p35a_handwerker_max: 1200
+
+  # § 33 (3)
+  zumutbar_ledig: [[15340, 0.05], [51130, 0.06], [null, 0.07]]
+  zumutbar_verheiratet: [[15340, 0.04], [51130, 0.05], [null, 0.06]]   # joint assessment, no children
+
+  # Business trips (§ 9 (4a) EStG): meal allowances per day
+  verpflegung_8h: 14                       # more than 8 hours away, and each day of arrival or departure
+  verpflegung_24h: 28                      # a full day away
+  entfernung_hoechstbetrag_ohne_pkw: 4500  # § 9 (2) s. 2: cap of the commuting allowance without a car
+
+  # Riester (§ 10a EStG) and the hardship allowance for other income (§ 46 (3), (5) EStG, § 70 EStDV)
+  riester_hoechstbetrag: 2100              # contributions plus allowance, per entitled person
+  haerteausgleich_grenze: 410              # other income up to this is left untaxed ...
+  haerteausgleich_obergrenze: 820          # ... and the relief tapers off up to this
+
+  # Children (§§ 31, 32 (6) EStG): allowances per child for both parents together, half each when
+  # assessed separately; Kindergeld for the first and second child per month. 2 × 3,414 and 2 × 1,464; Kindergeld 259 €
+  kinderfreibetrag: 6828
+  bea_freibetrag: 2928
+  kindergeld_monat: 259
+  kinderbonus: 0
+  kinderbetreuung: {anteil: [4, 5], hoechstbetrag: 4800}      # § 10 (1) no. 5: share of the costs, cap per child
+  zumutbar_kinder_1_2: [[15340, 0.02], [51130, 0.03], [null, 0.04]]   # § 33 (3): one or two children
+  zumutbar_kinder_3: [[15340, 0.01], [51130, 0.01], [null, 0.02]]     # three or more
+  sparer_pauschbetrag: 1000                 # § 20 (9), doubled for a couple
+
+  # Line numbers: forms 2026 not compared yet, the 2025 lines for now
+  zeilen_geprueft: false
+  zeilen:
+    Anlage N: {entfernung: "27–31", nicht_buero_tage: 28, buero_tage: 29, arbeitsmittel: 54,
+               homeoffice: 58, fortbildung: 60, weitere: 62}
+    Haushaltsnahe Aufwendungen: {dienstleistungen: 5, handwerker: 6}
+    Vorsorgeaufwand: {kv_ueber_basis: 22, wahlleistungen: 27, berufsunfaehigkeit: 45, unfall_haftpflicht_risiko: 46}

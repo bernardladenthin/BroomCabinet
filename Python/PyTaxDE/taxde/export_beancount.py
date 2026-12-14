@@ -9,9 +9,11 @@ stated balance carries the flag `!`. Every known balance is a `balance` directiv
 bean-check adds the books up on its own and names each one that is not met. No date of creation: the same data give
 the same file.
 """
+import re
+from datetime import date
 from decimal import Decimal as D
 
-from .buchfuehrung import AKTIVA, AUSGABEN, EINNAHMEN, KAPITAL, SCHULDEN, Buecher
+from .buchfuehrung import AKTIVA, AUSGABEN, EINNAHMEN, KAPITAL, SCHULDEN, Angabe, Buecher, Saldo, Satz
 
 DATEI = "Haushalt.beancount"
 WURZELN = {"name_assets": AKTIVA, "name_liabilities": SCHULDEN, "name_equity": KAPITAL,
@@ -25,6 +27,13 @@ def _text(s) -> str:
 
 def _betrag(b: D) -> str:
     return f"{b:.2f} EUR"
+
+
+def _wert(k: str, v) -> str:
+    """A value of metadata: money, a number, a day or a text."""
+    if isinstance(v, date):
+        return str(v)
+    return _text(v) if isinstance(v, str) else f"{v}" if k == "zinssatz" else _betrag(v)
 
 
 def _zeilen(s) -> list:
@@ -47,10 +56,52 @@ def beancount(b: Buecher) -> str:
         if k in b.namen and b.namen[k] != k[-1]:
             out.append(f"  name: {_text(b.namen[k])}")
     out.append("")
-    # a balance holds at the beginning of its day: before that day's bookings
+    # a balance holds at the beginning of its day: before that day's bookings; what is known beside them comes after
     for _, _, zeilen in sorted([(s.datum, 1, _zeilen(s)) for s in b.saetze]
                                + [(s.datum, 0, [f"{s.datum} balance {':'.join(s.konto)}  {s.betrag:.2f} ~ 0.00 EUR",
-                                                f"  quelle: {_text(s.quelle)}"]) for s in b.salden],
+                                                f"  quelle: {_text(s.quelle)}"]) for s in b.salden]
+                               + [(a.datum, 2, [f"{a.datum} custom {_text(a.art)} {_text(a.name)}",
+                                                *(f"  {k}: {_wert(k, v)}" for k, v in a.werte.items())]) for a in b.angaben],
                                key=lambda x: x[:2]):
         out += [*zeilen, ""]
     return "\n".join(out)
+
+
+# ------------------------------------------------------------------ reading it back
+_SATZ = re.compile(r'(\d{4}-\d\d-\d\d) ([*!]|open|balance|custom) ?(.*)')
+_TEXTE = re.compile(r'"([^"]*)"')
+
+
+def _zurueck(t: str):
+    if t.startswith('"'):
+        return t[1:-1]
+    return date.fromisoformat(t) if re.fullmatch(r"\d{4}-\d\d-\d\d", t) else D(t.removesuffix(" EUR"))
+
+
+def lesen(text: str) -> Buecher:
+    """The books from a file beancount() wrote -- only such a one: it reads the lines as they are written there. Without
+    `jahre`: where a year ends is in the XBRL report (taxde/export_xbrl.py)."""
+    b, angaben, zeilen = Buecher(), {}, []
+    for zeile in text.splitlines():
+        m = _SATZ.match(zeile)
+        if m:
+            tag, art, rest = date.fromisoformat(m[1]), m[2], m[3]
+            angaben, zeilen = {}, []
+            if art in "*!":
+                titel, zweck = _TEXTE.findall(rest)
+                b.saetze.append(Satz(tag, titel, zeilen, zweck, art == "!", angaben))
+            elif art == "open":
+                b.namen[tuple(rest.split()[0].split(":"))] = angaben
+            elif art == "balance":
+                konto, betrag = rest.split()[:2]
+                b.salden.append(Saldo(tag, tuple(konto.split(":")), D(betrag), ""))
+            elif not rest.startswith('"fava-option"'):
+                b.angaben.append(Angabe(tag, *_TEXTE.findall(rest), angaben))
+        elif re.match(r"  [a-z_]+: ", zeile):
+            k, v = zeile.strip().split(": ", 1)
+            angaben[k] = _zurueck(v)
+        elif zeile.startswith("  "):
+            konto, betrag, _ = zeile.split()
+            zeilen.append((tuple(konto.split(":")), D(betrag)))
+    b.namen = {k: v.get("name", k[-1]) for k, v in b.namen.items()}
+    return b

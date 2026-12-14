@@ -191,6 +191,14 @@ class Sonderfaelle(unittest.TestCase):
         b = jahre(j2023=(5, {"vermoegen": [wert("Auto", "fahrzeug", "2023-06-30", 5)]}), j2024=(0, {}))
         self.pruefen(b, bis=date(2024, 12, 31), offen_teile={"Bestand": -5})
 
+    def test_a_year_that_is_only_prepared_is_left_out(self):
+        auto = wert("Auto", "fahrzeug", "2023-06-30", 5)
+        vorbereitet = (5, {"vermoegen": [{**auto, "vorjahr": True}]})
+        b = jahre(j2023=(5, {"vermoegen": [auto]}), j2024=vorbereitet, j2025=vorbereitet)
+        self.assertEqual([u["jahr"] for u in uebersicht(b)], [2023])
+        b = jahre(j2023=(5, {"vermoegen": [auto]}), j2024=vorbereitet, j2025=(4, {"vermoegen": [wert("Auto", "fahrzeug", "2025-01-02", 4)]}))
+        self.assertEqual([u["jahr"] for u in uebersicht(b)], [2023, 2024, 2025])           # a gap would be wrong
+
     def test_an_asset_bought_losing_value_and_sold(self):
         auto = {"name": "Auto", "typ": "fahrzeug"}
         for erstes in (True, False):             # bought in the first year of the books or in a later one

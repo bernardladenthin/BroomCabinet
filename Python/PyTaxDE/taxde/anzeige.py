@@ -4,13 +4,15 @@
 
 """The viewer served from this machine: `pytaxde.py <folder> --anzeigen`.
 
-A small HTTP server on 127.0.0.1 (nobody else can reach it) serves three things and nothing else:
+A small HTTP server on 127.0.0.1 (nobody else can reach it) serves these and nothing else:
 
     /             the viewer (taxde/viewer.html, the one copy there is)
     /echarts.min.js, /tabulator.min.js, /tabulator.min.css
                   the libraries beside it (charts: Apache ECharts; tables: Tabulator; see their .license files)
     /daten.json   the folder's returns, computed from the YAML files on every request -- nothing is
                   written, a reload shows the YAML as it is now
+    /bericht/<year>
+                  the household's annual report of that year, if there is one (taxde/geschaeftsbericht.py)
     /datei/<n>    a file one of the returns names as a receipt (or the YAML itself), by number
 
 Only files that a `belege:` list names can be fetched: the numbers come from the data just built, a
@@ -25,7 +27,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .ergebnis import als_json
-from .gesamt import bauen
+from .gesamt import bauen, datei as gesamtdatei
+from .geschaeftsbericht import vorhandene
 
 VIEWER = Path(__file__).with_name("viewer.html")
 BIBLIOTHEKEN = {"/echarts.min.js": "text/javascript; charset=utf-8", "/tabulator.min.js": "text/javascript; charset=utf-8",
@@ -49,12 +52,14 @@ def _dateien(block: dict, schluessel: str) -> list:
 
 
 def daten_mit_links(ordner):
-    """The data as `--json` would write it, plus `links`: file -> its address on this server."""
+    """The data as `--json` would write it, plus `links`: file -> its address on this server, and
+    `berichte`: year -> the address of its annual report."""
     d = bauen(ordner)
     dateien = {f for k, b in d["erklaerungen"].items() for f in _dateien(b, k)}
     for e in (d.get("regelmaessig") or {}).get("eintraege") or []:
         dateien |= {b["datei"] for z in e["zeitraeume"] for b in z["belege"]}
     dateien = sorted(dateien)
+    d["berichte"] = {str(j): f"bericht/{j}" for j in vorhandene(gesamtdatei(ordner).parent)}
     d["links"] = {rel: f"datei/{i}" for i, rel in enumerate(dateien)}
     return d, dateien
 
@@ -80,6 +85,10 @@ def server(ordner, port=0):
             if pfad == "/daten.json":
                 d, self.server.dateien = daten_mit_links(ordner)
                 return self._senden(200, als_json(d).encode("utf-8"), "application/json; charset=utf-8")
+            if pfad.startswith("/bericht/") and pfad[9:].isdigit():
+                bericht = vorhandene(gesamtdatei(ordner).parent).get(int(pfad[9:]))
+                if bericht:
+                    return self._senden(200, bericht.read_bytes(), "text/html; charset=utf-8")
             if pfad.startswith("/datei/") and pfad[7:].isdigit():
                 n = int(pfad[7:])
                 if n < len(self.server.dateien):
