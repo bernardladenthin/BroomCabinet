@@ -168,6 +168,8 @@ def datum(x) -> date:
             return datetime.strptime(t, f).date()
         except ValueError:
             pass
+    if t.count("-") > 1:                         # 2026-02-30: no month, so not its first day either
+        raise ValueError(f"{t!r} ist kein Datum")
     j, m = monat(t)
     return date(j, m, 1)
 

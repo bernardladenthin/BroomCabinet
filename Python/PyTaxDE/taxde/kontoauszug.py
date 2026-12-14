@@ -76,7 +76,7 @@ class Buchung:
     def als_dict(self) -> dict:
         return {"konto": self.konto, "datum": self.datum.isoformat(), "betrag": self.betrag, "text": self.text,
                 "zweck": self.zweck[:grenzen.ZWECK_ZEICHEN], "datei": self.datei, "kategorie": self.kategorie, "vertrag": self.vertrag,
-                "regel": self.regel, "umbuchung": self.umbuchung}
+                "regel": self.regel, "umbuchung": self.umbuchung, **({"art": self.art} if self.art else {})}
 
 
 # ------------------------------------------------------------------ files

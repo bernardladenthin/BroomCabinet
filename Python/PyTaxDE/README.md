@@ -32,12 +32,16 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/posten.py` | the forms an item can take (fixed, monthly, count × price, telecom 20 %, commute, ...) |
 | `taxde/arbeitstage.py` | working days in Berlin, to check office and home-office days |
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
+| `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
+| `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
+| `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
+| `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
 | `example/` | three **fictitious** returns with randomly drawn amounts, and their accepted result `Steuererklärungen.json` |
 | `taxde_test.py` | the rules one by one, every expected figure worked out in a comment |
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
-| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py` | the household with its accounts, securities, todos and regular receipts: fictitious contracts, statements and files |
+| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
 | `privacy_test.py` | refuses drive letters, home directories, e-mail addresses, tax numbers, tax IDs and IBANs in this project; given the folder of your real returns, also every word and number of them |
 
 Needs PyYAML (`requirements.txt`); everything else is the standard library. `--help` and the tests'
@@ -54,10 +58,14 @@ imports work without it.
     python pytaxde.py example --pruefen [--jahr 2025]          the self-test of all returns, or of some years
     python pytaxde.py example --json [--jahr 2025]             write Steuererklärungen.json, or only those years' blocks
     python pytaxde.py <folder> --regelmaessig [--details]      regular receipts and bookings that are missing
+    python pytaxde.py example --export                         the household's books as Beancount and XBRL, checked
     python pytaxde.py example --verweise                       the notes (*.md) beside the returns: links and paths
     python pytaxde.py example --anzeigen                       the viewer in the browser
     python pytaxde.py example --alles [--json] [--mit-tests] [--anzeigen]
                                                                all checks at once, exit status 0 only if all pass
+
+    python -m taxde.wertkurve 9000 --datum 2023-04-01 --erstzulassung 2015-06-01
+                                                               what a car is worth today by the usual curve
 
 **German on purpose.** Keys, identifiers and output use the words of the forms (Werbungskosten,
 Anlage N, Zeile 62), because that is what has to be found again in ELSTER. The documentation is
@@ -331,6 +339,15 @@ haushalt:
        buchung: 'Tilgung (?P<tilgung>[\d.]+,\d\d) Zinsen (?P<zinsen>[\d.]+,\d\d)'}
   vermoegen:                     # what is owned and owed, each with its own date
     - {bezeichnung: Tagesgeld, typ: konto, stand: 2026-03-31, betrag: 4310.55}
+    - {bezeichnung: Auto, typ: fahrzeug, stand: 2026-12-31, betrag: 9000, kauf: {datum: 2026-04-01, betrag: 10000}}
+                                 # kauf/verkauf in the year: booked at that price, the rest is a change in value;
+                                 # sold: betrag 0. The payment itself needs a rule with `art: sparen`;
+                                 # zahlungen: [{datum, betrag}] further payments on their days (a house in instalments);
+                                 # a loan has auszahlungen: [{datum, betrag}] for what it was paid out in;
+                                 # verkauf: {datum, betrag, geschaetzt} shows the price against the estimate;
+                                 # wertkurve: {erstzulassung: 2021-05-01, datum: 2026-04-01, betrag: 10000} instead of
+                                 # betrag and geschaetzt: the value on the day of stand, or of the sale, reckoned
+                                 # from this known one by the usual curve (taxde/wertkurve.py)
   vorjahr: "Steuererklärung 2025.yaml"   # what is not valued again this year comes from there (kept once)
   anwartschaften:                # pensions promised, per month; shown with their receipts, not part of the wealth
     - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02}
@@ -427,6 +444,53 @@ covers when one debit pays several); `--jahr` limits it to some years.
 In the viewer the tab **Regelmäßig** shows a year as a table of months, with the receipts as links, and every booking in
 the tab Haushalt carries the receipts found for it. All of this depends on the day, so it is never part of the self-test,
 and `--alles` only counts it, as a hint.
+
+## The household as books: Beancount and XBRL
+
+`--export` writes the households of all years as one set of double-entry books into `Export/` beside
+`Steuererklärungen.json`, in two open formats; `--json` writes them along with the JSON, and `--alles` has them checked.
+All of it comes from the same data and has to reach the same net wealth in every year (`taxde/buchfuehrung.py`).
+One household per year: with the returns of two people for one year there is no export.
+
+`--bericht 2026` writes the exports and makes an annual report from them: `Geschäftsbericht 2026.html` beside
+`Steuererklärungen.json`, with key figures, balance sheet, income and spending against the year before, cash flow, notes and
+outlook. It is one file without any outside part and prints on A4. The words and the order come from a template in
+[Jinja](https://jinja.palletsprojects.com) (`pip install jinja2`), the same one for every year: `Geschäftsbericht
+Vorlage.html` beside `Steuererklärungen.json`, else `taxde/geschaeftsbericht.vorlage.html`. It can ask for any figure, as in
+`{% if ausgaben("Cloud") > 1000 %} ... {% endif %}`; what there is stands in `taxde/geschaeftsbericht.py`. Once the folder has
+its own template, `--export` and `--alles` make the reports anew each time, from the year of its line `{% set ab_jahr = 2025 %}`
+on, and the viewer's overview links them.
+
+| | [Beancount](https://github.com/beancount/beancount) `Haushalt.beancount` | [XBRL](https://www.xbrl.org/) `Haushalt.xbrl` with its taxonomy |
+|---|---|---|
+| holds | every booking with its statement, contract and rule | per year the balance sheet, income and spending by group, and what changed the net wealth |
+| checked by | `bean-check`: every entry sums up to zero, every statement's balance is met to the cent | [Arelle](https://github.com/Arelle/Arelle): valid XBRL 2.1, every sum adds up |
+| shown by | [Fava](https://github.com/beancount/fava): `fava Haushalt.beancount` | `arelleGUI` |
+
+The official XBRL taxonomies are made for companies, so the report brings its own small one, laid out like a balance
+sheet under the HGB. It is not an E-Bilanz and nothing to file.
+
+**What it is for: the gaps.** Double-entry books have to explain every cent of a year's change in net wealth:
+
+    change = saving (income - spending) + change in value (house, car, pension, depot) + open
+
+`open` is what the data do not explain, as `Eigenkapital:Offen` in Beancount, entries made up for it marked `!`:
+`Umbuchungen` (a transfer whose other account has no statements), `Bestand` (an account without statements whose
+balance changed, or something that appears or ends between two years), `Sparen`, `Kredite`, `NichtZugeordnet`, `OhneTyp` (an account that is read
+but not counted as wealth).
+A transfer to such an account and that account's higher balance cancel out, so the sum is the real gap.
+A missing or misread statement is no gap but an error: the next balance is not met, and the checks name it.
+
+Two things are booked differently from the household's own sums: what comes back from a saving contract is `Sparen`
+here, not income, and interest counts only if a booking paid it.
+
+The checking programs are optional; without them the files are written and the check is named as left out:
+
+    python -m venv <folder>
+    <folder>/Scripts/pip install beancount fava arelle-release        (bin/ instead of Scripts/ on Linux)
+    set PYTAXDE_WERKZEUGE=<folder>/Scripts                            where --export and --alles look, besides the PATH
+
+Every file in `Export/` is output and holds the whole household: keep it where the returns are.
 
 ## Your own returns stay with you
 

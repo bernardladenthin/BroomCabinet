@@ -20,9 +20,13 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
     python pytaxde.py D:\data\Steuer --belege                 receipts of all returns
     python pytaxde.py D:\data\Steuer --verweise               links and paths of the notes (*.md) beside the returns
     python pytaxde.py D:\data\Steuer --json [--jahr 2025]     write Steuererklärungen.json (or only those years' blocks)
+    python pytaxde.py D:\data\Steuer --bericht 2026           the household's annual report (taxde/geschaeftsbericht.py)
+    python pytaxde.py D:\data\Steuer --export                 the household's books as Beancount and XBRL, checked by
+                                                          bean-check and Arelle if installed (taxde/export.py);
+                                                          --json writes them too
     python pytaxde.py D:\data\Steuer --anzeigen               the viewer in the browser, data fresh from the YAML files
     python pytaxde.py D:\data\Steuer --alles [--jahr 2025] [--json] [--mit-tests] [--anzeigen]
-                                                          everything before filing: receipts, notes, self-test (first
+                                                          everything before filing: receipts, notes, self-test, books (first
                                                           accepting into the JSON, then this library's tests with
                                                           the privacy check against the folder, last the viewer);
                                                           exit status 0 only if all of it is in order
@@ -298,6 +302,7 @@ def json_schreiben(ordner, nur=None) -> int:
     d = frisch if nur is None or alt is None else gesamt.bauen(ordner, nur, alt)
     ziel = gesamt.schreiben(d, ordner)
     print(f"{ziel}: {'neu angelegt' if alt is None else 'geschrieben'}")
+    export_schreiben(frisch, ordner)                     # always every year as it is now, also with --jahr
     for k, u in vorher.items():
         if isinstance(u, str):
             print(f"  {k}: {u}")
@@ -310,6 +315,91 @@ def json_schreiben(ordner, nur=None) -> int:
         else:
             print(f"  {k}: unverändert")
     return 0
+
+
+# ------------------------------------------------------------------ the books as Beancount and XBRL
+def _buecher(daten) -> tuple:
+    """(export.erstellen's result or None, why there is none, whether that is an error). The books are an addition:
+    whatever goes wrong in them must not stop the JSON or the checks after them."""
+    from taxde import export
+    from taxde.buchfuehrung import NichtMoeglich
+    kaputt = [k for k, b in daten["erklaerungen"].items() if "fehler" in b]
+    if kaputt:                                           # books without a year would look complete
+        return None, f"nicht lesbar: {', '.join(kaputt)}", True
+    try:
+        e = export.erstellen(daten)
+    except NichtMoeglich as grund:
+        return None, str(grund), False
+    except Exception as grund:                           # noqa: BLE001
+        return None, f"{type(grund).__name__}: {grund}", True
+    return e, "" if e else "kein Haushalt mit Buchungen oder Vermögen", False
+
+
+def export_schreiben(daten, ordner) -> None:
+    """The household's books beside the JSON; none are written (and old ones stay) if they cannot be made."""
+    from taxde import export, gesamt
+    e, grund, _ = _buecher(daten)
+    if e:
+        ziel = export.schreiben(e[0], gesamt.datei(ordner).parent / export.ORDNER)
+        print(f"{ziel}: {', '.join(e[0])}")
+    elif any((b.get("anzeige") or {}).get("haushalt") for b in daten["erklaerungen"].values()):
+        print(f"Buchführung nicht exportiert: {grund}")
+
+
+def berichte_schreiben(ordner, export_ordner, pruefungen, jahre=()) -> int:
+    """The annual reports beside Steuererklärungen.json, from the two export files; without `jahre` those the template asks for."""
+    from taxde import gesamt, geschaeftsbericht
+    try:
+        for datei in geschaeftsbericht.schreiben(export_ordner, gesamt.datei(ordner).parent, jahre, pruefungen):
+            print(f"  {datei}")
+    except ValueError as grund:
+        print(f"  FEHLER: Geschäftsbericht nicht geschrieben: {grund}")
+        return 1
+    return 0
+
+
+def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
+    """Builds the books, has them checked and shows per year what explains the change in wealth. Then the annual reports:
+    of the years in `berichte`, without it (None) those of the folder's own template, if it has one. 1 if something fails."""
+    import tempfile
+    from taxde import export, gesamt, geschaeftsbericht
+    e, grund, ist_fehler = _buecher(gesamt.bauen(ordner))
+    if e is None:
+        print(f"  {'FEHLER: ' if ist_fehler else 'nicht möglich: '}{grund}")
+        return 1 if ist_fehler else 0
+    texte, jahre, fehler = e
+    if schreiben:
+        print(f"{export.schreiben(texte, gesamt.datei(ordner).parent / export.ORDNER)}: {', '.join(texte)}")
+    with tempfile.TemporaryDirectory() as t:
+        ziel = export.schreiben(texte, Path(t))
+        pruefungen = [("PyTaxDE", "Kontostände und Reinvermögen", fehler), *export.pruefen(ziel)]
+        code = _export_ergebnis(jahre, pruefungen, details)
+        if berichte is not None or geschaeftsbericht.eigene_vorlage(gesamt.datei(ordner).parent):
+            print("\n  Geschäftsberichte:")
+            code = berichte_schreiben(ordner, ziel, pruefungen, berichte or ()) or code
+    return code
+
+
+def _export_ergebnis(jahre, pruefungen, details) -> int:
+    from taxde import export
+    code = 0
+    for name, was, zeilen in pruefungen:
+        if zeilen is None:
+            print(f"  {name}: nicht installiert, {was} nicht geprüft (pip install {'beancount' if 'bean' in name else 'arelle-release'}, "
+                  f"Ordner in {export.VARIABLE})")
+        elif zeilen:
+            code = 1
+            print(f"  {name}: {was}: {mehrzahl(len(zeilen), 'Meldung', 'Meldungen')}")
+            print("\n".join(f"    {z}" for z in zeilen[:20]))
+        else:
+            print(f"  {name}: {was} in Ordnung")
+    print(f"\n  {'Jahr':<6}{'Reinvermögen':>14}{'Veränderung':>14} = {'Ersparnis':>12} + {'Wertänderung':>13} + {'offen':>12}")
+    for u in jahre:
+        print(f"  {u['jahr']:<6}{fmt(u['reinvermoegen']):>14}{fmt(u['veraenderung']):>14}   "
+              f"{fmt(u['einnahmen'] - u['ausgaben']):>12}   {fmt(u['wertaenderung']):>13}   {fmt(u['offen']):>12}")
+        if details and u["offen_teile"]:
+            print(f"        offen: {', '.join(f'{k} {fmt(v)}' for k, v in u['offen_teile'].items())}")
+    return code
 
 
 # ------------------------------------------------------------------ a folder
@@ -335,6 +425,10 @@ def ordner_modus(a) -> int:
         return alle_verweise(ordner, yamls)
     if a.json:
         return json_schreiben(ordner, yamls if a.jahr else None)
+    if a.bericht is not None:
+        return export_zeigen(ordner, details=False, berichte=a.bericht)
+    if a.export:
+        return export_zeigen(ordner)
     code = selbsttest_ordner(ordner, yamls, a.pruefen)
     return code if a.pruefen else 0
 
@@ -414,6 +508,10 @@ def alles(a, ordner, yamls) -> int:
     if regelmaessig.datei(ordner).exists():             # like the todos a hint: the return itself is in order
         schritt("Regelmäßige Belege")
         regelmaessig_zeigen(ordner, a.jahr or (), kurz=True)
+    # the exports are written by --json only. The annual reports always: nothing in them has to be accepted
+    schritt("Buchführung (Beancount, XBRL) und Geschäftsberichte")
+    if export_zeigen(ordner, schreiben=False, details=False):
+        fehler.append("Buchführung")
     if a.mit_tests:
         schritt("Tests der Bibliothek (mit dem Privacy-Abgleich gegen diesen Ordner)")
         fehler += bibliothek_testen(ordner)
@@ -438,6 +536,12 @@ def main(argv=None):
                          "Exit 1, wenn etwas fehlt, 2 bei einem Fehler in der Datei")
     ap.add_argument("--basis", help="Ordner, gegen den Belege aufgelöst werden (Standard: Ordner der YAML-Datei)")
     ap.add_argument("--json", action="store_true", help="Ergebnis in Steuererklärungen.json übernehmen")
+    ap.add_argument("--export", action="store_true",
+                    help="Ordner: die Haushalte aller Jahre als Beancount- und XBRL-Datei schreiben und, wenn installiert, "
+                         "mit bean-check und Arelle prüfen; Exit 1 bei einem Fehler (--json schreibt sie mit)")
+    ap.add_argument("--bericht", type=int, nargs="*", metavar="JAHR",
+                    help="Ordner: die Geschäftsberichte des Haushalts aus dem Export und der Vorlage schreiben (HTML, druckbar), neben "
+                         "Steuererklärungen.json; ohne JAHR die Jahre der Vorlage. Mit eigener Vorlage auch bei --export und --alles")
     ap.add_argument("--pruefen", action="store_true",
                     help="Selbsttest: mit Steuererklärungen.json und dem Bescheid vergleichen (Exit 0/1/2)")
     ap.add_argument("--jahr", type=int, nargs="+", help="im Ordner nur diese Jahre (prüfen, übernehmen)")
@@ -471,6 +575,12 @@ def main(argv=None):
         from taxde.anzeige import anzeigen
         from taxde.gesamt import finde_gesamt
         return anzeigen(finde_gesamt(a.pfad), a.port, not a.kein_browser)
+    if a.bericht is not None:
+        from taxde.gesamt import finde_gesamt
+        return export_zeigen(finde_gesamt(a.pfad), details=False, berichte=a.bericht)
+    if a.export:
+        from taxde.gesamt import finde_gesamt
+        return export_zeigen(finde_gesamt(a.pfad))
     if a.json:
         from taxde.gesamt import finde_gesamt
         return json_schreiben(finde_gesamt(a.pfad), [a.pfad])

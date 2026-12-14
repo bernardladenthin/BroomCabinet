@@ -315,11 +315,13 @@ def wertpapiere(cfg: dict, basis, jahr: int, h):
 
     # holdings against the depot statements of the year; the last one becomes wealth
     auszuege = _depotauszuege(cfg["depotauszuege"], basis, jahr, h) if cfg.get("depotauszuege") else []
+    vollstaendig = bool(auszuege)                # the notes give the holdings of every statement
     for a in auszuege:
         vorher = [g for g in alle if g.datum <= a["stand"]]
         unser = {i: s for i, (s, _) in (vorher[-1].bestand_danach if vorher else {}).items()}
         for isin in sorted(set(unser) | set(a["positionen"])):
             if unser.get(isin, D("0")) != a["positionen"].get(isin, D("0")):
+                vollstaendig = False
                 h.befunde.append(f"Wertpapiere: Depotauszug {tag(a['stand'])}: {isin} {fmt(a['positionen'].get(isin, D('0')))} "
                                  f"Stück, nach den Abrechnungen {fmt(unser.get(isin, D('0')))}")
     ende = [a for a in auszuege if a["gesamt"] is not None]
@@ -345,6 +347,8 @@ def wertpapiere(cfg: dict, basis, jahr: int, h):
                    "geschaefte": len(im_jahr), "einstand_jahresende": cent(sum((ek for _, ek in bestand.values()), D("0"))),
                    "kapitalertraege": ke["kapitalertraege"], "aktiengewinne": ke["aktiengewinne"],
                    "verlustvortrag_aktien": ke["verlustvortrag_aktien"]},
+        "bezeichnung": str(cfg.get("bezeichnung") or "Depot"),
+        "vollstaendig": vollstaendig,
         "steuerbescheinigung": bescheinigung,
         "depotauszuege": [{"datei": a["datei"], "stand": a["stand"].isoformat(), "gesamt": a["gesamt"], "geprueft": True}
                           for a in auszuege],

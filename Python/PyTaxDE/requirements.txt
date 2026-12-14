@@ -5,3 +5,5 @@
 PyYAML
 # optional: bank statements as PDF in haushalt.konten (taxde/kontoauszug.py) need pypdf
 # pypdf
+# optional: the annual report (--bericht, taxde/geschaeftsbericht.py) needs Jinja2
+# Jinja2

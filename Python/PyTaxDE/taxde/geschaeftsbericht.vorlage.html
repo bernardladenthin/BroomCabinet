@@ -1,0 +1,97 @@
+{# SPDX-FileCopyrightText: 2026 Bernard Ladenthin <bernard.ladenthin@gmail.com>
+
+   SPDX-License-Identifier: Apache-2.0
+
+   Vorlage für den Geschäftsbericht, für jedes Jahr dieselbe. Für eigene Texte als "Geschäftsbericht Vorlage.html" neben
+   Steuererklärungen.json kopieren und dort ändern: dann entstehen die Berichte auch bei --alles und --export, für alle
+   Jahre oder mit der Zeile {% set ab_jahr = 2025 %} ab diesem. Sonst: python pytaxde.py <Ordner> --bericht 2026
+
+   ZAHLEN      {{ ausgaben("Cloud")|euro }}             eine Kategorie oder Gruppe, wie sie in der Tabelle heißt
+               {{ ausgaben("Cloud", vorjahr)|euro }}    dieselbe im Vorjahr; ohne Namen: alles zusammen
+               ebenso einnahmen(...), vermoegen(...), schulden(...), gruppe(...)
+               ohne Namen: reinvermoegen() veraenderung() ersparnis() wertaenderung() offen() konten() bilanzsumme()
+                           sparquote() eigenkapitalquote()
+   SCHREIBEN   |euro  1.234,56 €    |ganz  1.235 €    |euro(true)  mit Plus    |prozent    |datum    |monat
+   BEDINGUNG   {% if ausgaben("Cloud") > 1000 %} ... {% elif ... %} ... {% else %} ... {% endif %}
+               {% if jahr == 2026 %} ... {% endif %}    {% if vorlaeufig %} ... {% endif %}
+   LISTE       {% for k in kredite %}{{ k.name }}: {{ k.restschuld|euro }}, Ende {{ k.ende|monat }}{% endfor %}
+               ein Kredit hat name, restschuld, rate, zinssatz, zinsen, ende, ende_jahr
+   BILDER UND TABELLEN   kennzahlen() bild_reinvermoegen() groesste_aenderungen() bilanz() bild_monate() bild_ausgaben()
+               ergebnis() kapitalfluss() werte() tabelle_kredite() bild_schulden() renten() pruefung()
+   KAPITEL     Jedes <h2> beginnt eines. Was vor dem ersten steht, kommt unter das Inhaltsverzeichnis.
+   RECHNEN     Teilen statt mal Kommazahl: vermoegen("Immobilien") / 10, nicht * 0.1
+#}
+{% set name = "Haushalt" %}
+{% macro wandel(b) %}um {{ b|abs|euro }} {{ "gestiegen" if b >= 0 else "gesunken" }}{% endmacro %}
+{% if vorlaeufig %}
+<p class="hinweis"><b>Vorläufig:</b> {{ jahr }} ist noch nicht abgeschlossen. Gebucht ist alles, was bis zum {{ stand|datum }} vorlag.</p>
+{% endif %}
+
+<h2>Auf einen Blick</h2>
+{{ kennzahlen() }}
+<h3>Reinvermögen am Jahresende</h3>
+{{ bild_reinvermoegen() }}
+
+<h2>Bericht über das Jahr</h2>
+<p><b>Vermögen.</b> Das Reinvermögen ist {{ wandel(veraenderung()) }}, auf {{ reinvermoegen()|euro }}.
+{% if ersparnis() >= 0 %}Gespart wurden {{ ersparnis()|euro }}.{% else %}Ausgegeben wurden {{ ersparnis()|abs|euro }} mehr als eingenommen.{% endif %}
+Wertänderungen machten {{ wertaenderung()|euro(true) }} aus.
+{% if schulden() %}Der Schuldenstand ist {{ wandel(schulden() - schulden(None, vorjahr)) }}, auf {{ schulden()|euro }}.{% endif %}</p>
+<p><b>Ergebnis.</b> Einnahmen von {{ einnahmen()|euro }} standen Ausgaben von {{ ausgaben()|euro }} gegenüber. Das ergibt eine Sparquote
+von {{ sparquote()|prozent }} (Vorjahr {{ sparquote(vorjahr)|prozent }}).
+{% if vorlaeufig %}{{ jahr }} ist noch nicht zu Ende, verglichen wird also ein Teil des Jahres mit dem ganzen Jahr {{ vorjahr }}.{% endif %}</p>
+<p><b>Zahlungsfähigkeit.</b> Alle Konten zusammen standen zuletzt bei {{ konten()|euro }}.
+{% if konten() < 0 %}Sie sind damit überzogen.{% endif %}</p>
+{% if offen() %}<p><b>Noch offen.</b> {{ offen()|euro(true) }} sind noch keiner Buchung zugeordnet.</p>{% endif %}
+<h3>Ausgaben, die sich am stärksten verändert haben</h3>
+{{ groesste_aenderungen(6) }}
+
+<h2>Bilanz zum {{ stand|datum }}</h2>
+{{ bilanz() }}
+
+<h2>Einnahmen und Ausgaben</h2>
+<h3>Monat für Monat</h3>
+{{ bild_monate() }}
+<h3>Wofür das Geld ausgegeben wurde</h3>
+{{ bild_ausgaben() }}
+<h3>Im Einzelnen</h3>
+{{ ergebnis() }}
+
+<h2>Woher das Geld kam und wohin es ging</h2>
+<p>Hier zählt nur Geld auf den Konten. Eine Tilgung steht also hier, der Wertzuwachs eines Hauses nicht.</p>
+{{ kapitalfluss() }}
+
+<h2>Anhang</h2>
+<h3>Wie die Werte zustande kommen</h3>
+{{ werte() }}
+{% if kredite %}
+<h3>Schulden</h3>
+{{ tabelle_kredite() }}
+{% endif %}
+{% if renten() %}
+<h3>Rente in Aussicht</h3>
+<p>Monatliche Beträge laut den Mitteilungen der Anbieter. Sie stehen nicht in der Bilanz, und die hochgerechneten Beträge sind nicht garantiert.</p>
+{{ renten() }}
+{% endif %}
+
+{% if kredite %}
+<h2>Ausblick</h2>
+{% for k in kredite if k.ende_jahr <= jahr + 2 %}
+<p>{{ k.name }} ist nach Plan im {{ k.ende|monat }} abbezahlt.</p>
+{% endfor %}
+<h3>So sinken die Schulden</h3>
+<p>Alle Kredite zusammen am Jahresende, wenn die Raten so bleiben.</p>
+{{ bild_schulden() }}
+{% endif %}
+
+<h2>Bestätigungsvermerk</h2>
+<p>Dieser Bericht ist freiwillig und privat. Kein Wirtschaftsprüfer hat ihn gesehen, geprüft haben ihn Programme.</p>
+{{ pruefung() }}
+<div class="siegel"><p><b>An: {{ name }}</b></p>
+{% if alles_geprueft %}
+<p>Wir haben den {{ "vorläufigen " if vorlaeufig }}Abschluss {{ jahr }} nachgerechnet. Nach unserer Überzeugung, soweit Programme eine haben,
+gehen alle Summen auf, und jeder bekannte Kontostand wird auf den Cent getroffen. Ob jeder Einkauf nötig war, haben wir auftragsgemäß nicht geprüft.</p>
+{% else %}
+<p>Wir können den Abschluss nicht bestätigen. Warum, steht in der Tabelle.</p>
+{% endif %}
+<p class="fuss">Die Form ist ein Scherz, die Prüfergebnisse sind echt.</p></div>

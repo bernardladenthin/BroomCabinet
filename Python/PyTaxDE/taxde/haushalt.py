@@ -28,6 +28,16 @@ year, and so the two can be checked against each other.
            bauteile: [{bezeichnung: Dach, kosten: 15000, jahre: 50}]}
       vermoegen:          # what is owned (positive) and owed (negative), each with its own date
         - {bezeichnung: Tagesgeld, typ: konto, stand: 2026-12-31, betrag: 2500, anfang: 2100}
+        - {bezeichnung: Auto, typ: fahrzeug, stand: 2026-12-31, betrag: 9000, kauf: {datum: 2026-04-01, betrag: 10000}}
+                                  # kauf, verkauf: what was paid and what came in, for the books (taxde/buchfuehrung.py);
+                                  # sold in the year: betrag 0. The bookings of the price have a rule with `art: sparen`
+                                  # zahlungen: [{datum, betrag}] -- further payments, each on its day: the instalments
+                                  # of a house, or (negative) what a debt grew by; also without `kauf`
+                                  # verkauf: {datum, betrag, geschaetzt: 8200} -- what it was estimated at on that day:
+                                  # the books then show the price's difference to it on its own
+                                  # wertkurve: {erstzulassung, datum, betrag} instead of betrag (and of geschaetzt): a
+                                  # car's value on the day of `stand`, or of the sale (betrag is then 0 by itself),
+                                  # reckoned from the known one on `datum` by the usual curve (taxde/wertkurve.py)
       anwartschaften:     # a pension promised, per month: shown with its receipt, never part of the wealth
         - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02,
            belege: ["Renteninformation 2026.pdf"]}
@@ -35,6 +45,8 @@ year, and so the two can be checked against each other.
         - {bezeichnung: Baudarlehen, restschuld: 150000, stand: 2026-01-01, rate: 900, zinssatz: 0.025,
            ende: 2043-06, sondertilgungen: [{datum: 2026-07-01, betrag: 5000}],
            buchung: 'Tilgung (?P<tilgung>[\\d.,]+) Zinsen (?P<zinsen>[\\d.,]+)'}   # read from the rate's bookings
+                                  # auszahlungen: [{datum, betrag}] -- a loan paid out in parts, until `stand`: the books
+                                  # show each part from its day on, and not the whole loan from 1 January
         - {bezeichnung: Privatdarlehen, restschuld: 6000, stand: 2026-01-01, rate: 270, zinssatz: 0}
                                   # without interest and `buchung`: each booking of its contract repays in full
       vorjahr: "Steuererklärung 2025.yaml"   # optional: wealth without a new date here is taken from that file
@@ -59,7 +71,7 @@ from decimal import ROUND_HALF_UP
 from decimal import Decimal as D
 from pathlib import Path
 
-from . import grenzen
+from . import grenzen, wertkurve
 from .kontoauszug import ARTEN, einlesen, zuordnen
 from .posten import als_liste, cent, dec, fmt, monat, muster, tag, text_monat, zahl
 from .posten import datum  # noqa: F401 -- the household's date reading, as before also taxde.haushalt.datum
@@ -197,8 +209,27 @@ def _bauteile(p: dict, z: Zeile, h: Haushalt):
 
 
 # ------------------------------------------------------------------ wealth, loans, exemption orders
+def _nach_kurve(p: dict, name: str) -> dict:
+    """The asset with the figures its `wertkurve:` stands for: the value on its date, or sold, the estimate on that day."""
+    verkauf = p.get("verkauf")
+    if "betrag" in p and not verkauf or isinstance(verkauf, dict) and "geschaetzt" in verkauf:
+        raise ValueError(f"haushalt.vermoegen: {name}: wertkurve rechnet betrag und geschaetzt aus, beides nicht angeben")
+    if isinstance(verkauf, dict) and "datum" in verkauf:
+        return {"betrag": 0, **p, "verkauf": {**verkauf, "geschaetzt": wertkurve.aus_angabe(p["wertkurve"], name, verkauf["datum"])}}
+    return {**p, "betrag": wertkurve.aus_angabe(p["wertkurve"], name, p["stand"])} if "stand" in p else p
+
+
+def _teilbetraege(liste, wo: str) -> list:
+    """Amounts, each with its day, in their order."""
+    if not isinstance(liste, list) or any(not isinstance(x, dict) or set(x) != {"datum", "betrag"} for x in liste):
+        raise ValueError(f"{wo} braucht eine Liste aus datum und betrag")
+    return sorted(({"datum": datum(x["datum"]).isoformat(), "betrag": cent(dec(x["betrag"]))} for x in liste), key=lambda x: x["datum"])
+
+
 def _vermoegen(p: dict, jahr: int, h: Haushalt) -> dict:
     name = p.get("bezeichnung") or "?"
+    if "wertkurve" in p:
+        p = _nach_kurve(p, name)
     for k in ("typ", "stand", "betrag"):
         if k not in p:
             raise ValueError(f"haushalt.vermoegen: {name}: {k} fehlt")
@@ -209,6 +240,20 @@ def _vermoegen(p: dict, jahr: int, h: Haushalt) -> dict:
     if "anfang" in p:
         v["anfang"] = cent(dec(p["anfang"]))
         v["veraenderung"] = v["betrag"] - v["anfang"]
+    for k in ("kauf", "verkauf"):
+        if k in p:
+            x = p[k]
+            if not isinstance(x, dict) or set(x) - ({"geschaetzt"} if k == "verkauf" else set()) != {"datum", "betrag"}:
+                raise ValueError(f"haushalt.vermoegen: {name}: {k} braucht datum und betrag{' (und geschaetzt)' if k == 'verkauf' else ''}")
+            v[k] = {"datum": datum(x["datum"]).isoformat(), **{b: cent(dec(x[b])) for b in ("betrag", "geschaetzt") if b in x}}
+            if min(v[k]["betrag"], v[k].get("geschaetzt", 0)) < 0 or v[k]["datum"] > v["stand"]:
+                raise ValueError(f"haushalt.vermoegen: {name}: {k} nach dem stand oder mit negativem betrag")
+    if "zahlungen" in p:
+        v["zahlungen"] = _teilbetraege(p["zahlungen"], f"haushalt.vermoegen: {name}: zahlungen")
+        if any(x["datum"] > v.get("verkauf", {"datum": v["stand"]})["datum"] for x in v["zahlungen"]):
+            raise ValueError(f"haushalt.vermoegen: {name}: zahlungen nach dem stand oder dem Verkauf")
+    if "verkauf" in v and (v["betrag"] or v["verkauf"]["datum"] < v.get("kauf", v["verkauf"])["datum"]):
+        raise ValueError(f"haushalt.vermoegen: {name}: verkauft, also betrag: 0 und der Verkauf nicht vor dem Kauf")
     if st.year < jahr:
         h.befunde.append(f"Vermögen {name}: Stand {tag(st)} ist älter als das Jahr {jahr}")
     return v
@@ -282,7 +327,7 @@ def _kredit(p: dict, jahr: int, h: Haushalt) -> dict:
         if k not in p:
             raise ValueError(f"haushalt.kredite: {name}: {k} fehlt")
     unbekannt = set(p) - {"bezeichnung", "restschuld", "stand", "rate", "zinssatz", "ende", "sondertilgungen",
-                          "buchung", "notiz", "belege"}
+                          "auszahlungen", "buchung", "notiz", "belege"}
     if unbekannt:
         raise ValueError(f"haushalt.kredite: {name}: unbekannte Angabe {', '.join(sorted(unbekannt))}")
     rest, st, rate = dec(p["restschuld"]), datum(p["stand"]), dec(p["rate"])
@@ -292,6 +337,10 @@ def _kredit(p: dict, jahr: int, h: Haushalt) -> dict:
          "ende_vertrag": ende.isoformat()[:7] if ende else "", "notiz": str(p.get("notiz") or ""),
          "sondertilgungen": [{"datum": d.isoformat(), "betrag": cent(b)} for d, b in sonder],
          "belege": als_liste(p.get("belege"))}
+    if "auszahlungen" in p:
+        k["auszahlungen"] = _teilbetraege(p["auszahlungen"], f"haushalt.kredite: {name}: auszahlungen")
+        if any(x["datum"] > k["stand"] or x["betrag"] <= 0 for x in k["auszahlungen"]):
+            raise ValueError(f"haushalt.kredite: {name}: auszahlungen nach dem stand oder nicht über 0")
 
     # the bookings of the contract(s) paying this loan, with repayment and interest from their purpose --
     # or, for a loan without interest (zinssatz: 0, no buchung: a private one), each booking repays in full
@@ -326,9 +375,10 @@ def _kredit(p: dict, jahr: int, h: Haushalt) -> dict:
         letzte = nach[-1][0]
         ab = date(letzte.year + (letzte.month == 12), letzte.month % 12 + 1, 1)
     k["restschuld_aktuell"], k["stand_aktuell"] = cent(aktuell), (nach[-1][0] if nach else st).isoformat()
-    if ist and st.year == jahr:   # back to 1 January: the balance at `stand` plus what was repaid before it
+    if ist and st.year == jahr:   # back to 1 January: the balance at `stand` plus what was repaid before it, less what was paid out
         k["restschuld_anfang"] = cent(rest + sum((t for d, _, t in ist if d < st and d.year == jahr), D("0"))
-                                      + sum((b for d, b in sonder if d < st and d.year == jahr), D("0")))
+                                      + sum((b for d, b in sonder if d < st and d.year == jahr), D("0"))
+                                      - sum((x["betrag"] for x in k.get("auszahlungen", ()) if datum(x["datum"]).year == jahr), D("0")))
 
     if p.get("zinssatz") is not None:
         z, k["zinssatz_herkunft"] = dec(p["zinssatz"]), "Vertrag"
@@ -476,7 +526,8 @@ def _vorjahr(name: str, pfad, jahr: int, h: Haushalt):
         vor = ((yaml.safe_load(f) or {}).get("haushalt") or {}).get("vermoegen") or []
     hier = {v["bezeichnung"] for v in h.vermoegen} | {k.get("bezeichnung") for k in h.kredite}
     for p in vor:
-        if p.get("bezeichnung") not in hier:
+        bezahlt = p.get("typ") == "kredit" and not dec(p.get("betrag", 1))
+        if p.get("bezeichnung") not in hier and "verkauf" not in p and not bezahlt:      # sold, paid off: gone with its year
             v = _vermoegen(p, jahr, h)
             v["notiz"] = f"aus {name}" + (f"; {v['notiz']}" if v["notiz"] else "")
             v["vorjahr"] = True
@@ -570,6 +621,7 @@ def anzeige(h: Haushalt) -> dict:
                     "tilgung_monatlich": cent(z.tilgung_monatlich),
                     "monatlich_exakt": z.monatlich.quantize(D("0.000001")),   # for sums in the viewer: rounded only at the end
                     "zahlungsweg": z.zahlungsweg, "notiz": z.notiz, "grundlage": z.grundlage, "von": z.von, "bis": z.bis,
+                    **({"kredit": z.kredit} if z.kredit else {}),
                     "ist": {"anzahl": len(z.ist), "summe": sum((b.betrag for b in z.ist), D("0")),
                             "letzte": z.ist[-1].betrag if z.ist else None,
                             "letztes_datum": z.ist[-1].datum.isoformat() if z.ist else ""} if z.erkennen else None}

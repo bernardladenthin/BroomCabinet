@@ -9,13 +9,15 @@
 Every figure here is fictitious and worked out by hand: the plan per month, a loan's schedule, the
 statements read from a PDF's text and from a CSV, their balances, the classification of each booking.
 """
+import contextlib
+import io
 import tempfile
 import unittest
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
-from taxde import kontoauszug
+from taxde import kontoauszug, wertkurve
 from taxde.haushalt import haushalt, ist_summen, summen, tilgungsplan, zinssatz_aus_laufzeit, zyklus_monate
 from taxde.kontoauszug import Buchung, csv_buchungen, pdf_buchungen, zahl
 from taxde.regeln import regeln
@@ -275,11 +277,83 @@ class Vermoegen(unittest.TestCase):
         self.assertEqual(h.vermoegen[0]["veraenderung"], D("500.00"))
         self.assertIn("Vermögen Auto: Stand 30.06.2025 ist älter als das Jahr 2026", h.befunde)
 
+    def test_an_asset_bought_and_sold(self):
+        auto = {"bezeichnung": "Auto", "typ": "fahrzeug", "stand": "2026-12-31", "betrag": 900}
+        kauf, verkauf = {"datum": "2026-03-01", "betrag": 1000}, {"datum": "2026-09-01", "betrag": 800}
+        h = hh({"vermoegen": [{**auto, "kauf": kauf}, {**auto, "betrag": 0, "kauf": kauf, "verkauf": verkauf}]})
+        self.assertEqual(h.vermoegen[0]["kauf"], {"datum": "2026-03-01", "betrag": D("1000.00")})
+        self.assertEqual(h.vermoegen[1]["verkauf"], {"datum": "2026-09-01", "betrag": D("800.00")})
+        h = hh({"vermoegen": [{**auto, "betrag": 0, "verkauf": {**verkauf, "geschaetzt": 850}}]})
+        self.assertEqual(h.vermoegen[0]["verkauf"]["geschaetzt"], D("850.00"))
+        for falsch in ({"betrag": 0, "verkauf": {**verkauf, "geschaetzt": -1}}, {"kauf": {**kauf, "geschaetzt": 1}}, {"kauf": 1000},
+                       {"kauf": {"datum": "2026-03-01"}}, {"kauf": {**kauf, "ort": "x"}}, {"kauf": {**kauf, "betrag": -1}},
+                       {"kauf": {**kauf, "datum": "2027-01-01"}}, {"verkauf": verkauf},
+                       {"betrag": 0, "kauf": {**kauf, "datum": "2026-10-01"}, "verkauf": verkauf}):
+            with self.subTest(falsch), self.assertRaisesRegex(ValueError, "Auto"):
+                hh({"vermoegen": [{**auto, **falsch}]})
+
+    def test_payments_and_payouts_in_parts(self):
+        def teil(tag, betrag):
+            return {"datum": tag, "betrag": betrag}
+        haus = {"bezeichnung": "Bau", "typ": "immobilie", "stand": "2026-12-31", "betrag": 900}
+        bau = {"bezeichnung": "Bau", "restschuld": 5000, "stand": "2026-12-01", "rate": 1000, "zinssatz": 0}
+        h = hh({"vermoegen": [{**haus, "zahlungen": [teil("2026-09-01", 50), teil("2026-03-01", -20)]}],
+                "kredite": [{**bau, "auszahlungen": [teil("2025-12-29", 4000), teil("2026-03-10", 1000)]}]})
+        self.assertEqual(h.vermoegen[0]["zahlungen"], [teil("2026-03-01", D("-20.00")), teil("2026-09-01", D("50.00"))])
+        self.assertEqual(h.kredite[0]["auszahlungen"], [teil("2025-12-29", D("4000.00")), teil("2026-03-10", D("1000.00"))])
+        for falsch in (5, [5], [{"datum": "2026-03-01"}], [teil("2027-01-01", 1)]):
+            for art, p, k in (("vermoegen", haus, "zahlungen"), ("kredite", bau, "auszahlungen")):
+                with self.subTest(falsch, art=art), self.assertRaisesRegex(ValueError, f"Bau: {k}"):
+                    hh({art: [{**p, k: falsch}]})
+        with self.assertRaisesRegex(ValueError, "Bau: auszahlungen"):
+            hh({"kredite": [{**bau, "auszahlungen": [teil("2026-03-01", -1)]}]})
+        with self.assertRaisesRegex(ValueError, "Bau: zahlungen"):
+            hh({"vermoegen": [{**haus, "betrag": 0, "verkauf": teil("2026-05-01", 9), "zahlungen": [teil("2026-06-01", 1)]}]})
+
+    def test_a_car_valued_by_the_curve(self):
+        kurve = {"erstzulassung": "2016-01-01", "datum": "2026-01-01", "betrag": 1000}      # ten years old: 12 % a year
+        auto = {"bezeichnung": "Auto", "typ": "fahrzeug", "stand": "2026-12-31", "wertkurve": kurve}
+        verkauf = {"datum": "2026-07-02", "betrag": 900}
+        h = hh({"vermoegen": [auto, {**auto, "stand": "2026-07-02", "verkauf": verkauf}]})
+        self.assertEqual(h.vermoegen[0]["betrag"], D("880.00"))
+        self.assertEqual((h.vermoegen[1]["betrag"], h.vermoegen[1]["verkauf"]["geschaetzt"]), (D("0.00"), D("938.00")))
+        for falsch in ({"betrag": 880}, {"verkauf": {**verkauf, "geschaetzt": 938}}, {"verkauf": 900}, {"wertkurve": 1000},
+                       {"wertkurve": {"datum": "2026-01-01", "betrag": 1000}}, {"wertkurve": {**kurve, "erstzulassung": "2026-02-01"}},
+                       {"wertkurve": {**kurve, "betrag": -1}},
+                       {"wertkurve": {**kurve, "betrag": "1.000,00"}}, {"wertkurve": {**kurve, "datum": "2026-02-30"}}):
+            with self.subTest(falsch), self.assertRaisesRegex(ValueError, "Auto"):
+                hh({"vermoegen": [{**auto, **falsch}]})
+
+    def test_the_curve_itself(self):
+        neu = "2010-01-01"
+        for jahr, rest in ((2010, 10000), (2011, 7500), (2014, 4939), (2018, 3099), (2020, 2400)):     # 25 %, 3 × 13 %, 4 × 11 %, 2 × 12 %
+            with self.subTest(jahr):
+                self.assertAlmostEqual(wertkurve.wert(10000, neu, f"{jahr}-01-01", neu), D(rest), delta=2)
+        self.assertEqual(wertkurve.wert("1000.50", "2013-05-05", "2013-05-05", neu), D("1000.50"))
+        spaeter = wertkurve.wert(100000, "2013-05-05", "2022-03-01", neu)      # and back again, through three of the rates
+        self.assertAlmostEqual(wertkurve.wert(spaeter, "2022-03-01", "2013-05-05", neu), D(100000), delta=2)
+
+    def test_the_curve_on_the_command_line(self):
+        def lauf(*a):
+            aus = io.StringIO()
+            with contextlib.redirect_stdout(aus), contextlib.redirect_stderr(aus):
+                try:
+                    return wertkurve.main([*a, "--datum", "2024-01-01", "--erstzulassung", "2012-01-01"]), aus.getvalue()
+                except SystemExit as e:
+                    return e.code, aus.getvalue()
+        code, aus = lauf("1000", "--bis", "2026-01-01", "--vergleich", "700")
+        self.assertEqual((code, [z.split()[0] for z in aus.splitlines()[:-1]]), (0, ["01.01.2024", "31.12.2024", "31.12.2025", "01.01.2026"]))
+        self.assertIn("700,00 €, 74,00 € weniger als die Kurve; zurückgerechnet auf den 01.01.2024: 904,00 €", aus)
+        self.assertEqual(lauf("1000", "--bis", "2022-06-01")[1].split()[0], "01.06.2022")                 # an earlier day
+        self.assertEqual([lauf(*a)[0] for a in (("1.000,00",), ("1.000",), ("1000", "--vergleich", "1.000"), ("1000", "--bis", "2011-01-01"),
+                                                     ("1000", "--bis", "2023-06-31"), ("1000", "--bis", "morgen"))], [2] * 6)
+
     def test_previous_year_supplies_what_is_not_valued_again(self):
         with tempfile.TemporaryDirectory() as t:
             Path(t, "vor.yaml").write_text(
                 "jahr: 2025\nhaushalt:\n  vermoegen:\n"
                 "    - {bezeichnung: Haus, typ: immobilie, stand: 2025-10-01, betrag: 300000}\n"
+                "    - {bezeichnung: Abbezahlt, typ: kredit, stand: 2025-12-31, betrag: 0}\n"
                 "    - {bezeichnung: Konto, typ: konto, stand: 2025-12-31, betrag: 900}\n", encoding="utf-8")
             h = haushalt({"jahr": 2026, "haushalt": {"vorjahr": "vor.yaml", "vermoegen": [
                 {"bezeichnung": "Konto", "typ": "konto", "stand": "2026-12-31", "betrag": 1200}]}}, R, t, (), Path(t, "dieses.yaml"))

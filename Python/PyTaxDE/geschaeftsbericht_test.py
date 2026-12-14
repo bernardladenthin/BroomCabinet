@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+
+# SPDX-FileCopyrightText: 2026 Bernard Ladenthin <bernard.ladenthin@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+"""The annual report made from the two exports and a template (taxde/geschaeftsbericht.py): python geschaeftsbericht_test.py
+
+The same fictitious years as in export_test.py. Without Jinja2 the tests that fill a template are skipped."""
+import contextlib
+import importlib.util
+import io
+import json
+import re
+import subprocess
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from datetime import date
+from decimal import Decimal as D
+from pathlib import Path
+from unittest import mock
+
+import pytaxde
+from export_test import daten
+from taxde import export, export_beancount, export_xbrl, geschaeftsbericht as g
+from taxde.anzeige import server
+from taxde.buchfuehrung import buecher, uebersicht
+
+JINJA = unittest.skipUnless(importlib.util.find_spec("jinja2"), "Jinja2 nicht installiert")
+
+
+def mit_kredit():
+    d = daten()
+    for e in d["erklaerungen"].values():
+        for k in e["anzeige"]["haushalt"].get("kredite") or []:
+            k.update(rate=D(110), zinssatz=D("0.12"), ende_rechnung="2024-12")
+    d["erklaerungen"]["2024.yaml"]["anzeige"]["haushalt"]["anwartschaften"] = [
+        {"bezeichnung": "Rente", "stand": "2024-06-30", "erreicht": D("10.50"), "hochgerechnet": None, "ab": "2050-01"}]
+    return d
+
+
+class AusDemExport(unittest.TestCase):
+    """What the report reads is what was written."""
+
+    def setUp(self):
+        self.b = buecher(mit_kredit())
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.ordner = export.schreiben(export.dateien(self.b), Path(t.name))
+
+    def test_the_books_come_back(self):
+        z = g.aus_export(self.ordner)
+        self.assertEqual(uebersicht(z), uebersicht(self.b))
+        self.assertEqual([(s.datum, s.zeilen, s.offen) for s in z.saetze],
+                         [(s.datum, s.zeilen, s.offen) for s in sorted(self.b.saetze, key=lambda s: s.datum)])
+        self.assertEqual(sorted((a.datum, a.art, a.name, sorted(a.werte.items())) for a in z.angaben),
+                         sorted((a.datum, a.art, a.name, sorted(a.werte.items())) for a in self.b.angaben))
+        self.assertEqual(export_beancount.beancount(z).split("balance")[0], export_beancount.beancount(self.b).split("balance")[0])
+
+    def test_two_files_that_differ_are_refused(self):
+        datei = self.ordner / f"{export_xbrl.NAME}.xbrl"
+        text = datei.read_text(encoding="utf-8")
+        datei.write_text(re.sub(r'(<hh:Einnahmen contextRef="duration_2023"[^>]*>)[^<]*', r"\g<1>1.00", text), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Einnahmen 2023"):
+            g.aus_export(self.ordner)
+
+    @unittest.skipUnless(export.werkzeug("bean-query"), "bean-query nicht installiert")
+    def test_beancount_reads_the_same(self):
+        p = subprocess.run([export.werkzeug("bean-query"), "-f", "csv", str(self.ordner / export_beancount.DATEI),
+                            "SELECT account, sum(number) AS s GROUP BY account"], capture_output=True, encoding="utf-8")
+        seins = {k.strip(): D(v.strip()) for k, v in (z.rsplit(",", 1) for z in p.stdout.splitlines()[1:] if z.strip())}
+        meins = {}
+        for s in g.aus_export(self.ordner).saetze:
+            for k, v in s.zeilen:
+                meins[":".join(k)] = meins.get(":".join(k), D(0)) + v
+        self.assertTrue(meins)
+        self.assertEqual(seins, meins)
+
+
+class Zahlen(unittest.TestCase):
+    def setUp(self):
+        self.b = buecher(mit_kredit())
+
+    def test_every_table_adds_up_to_the_books(self):
+        for u in uebersicht(self.b):
+            j = u["jahr"]
+            x, e = g.bilanz(self.b, j), g.ergebnis(self.b, j)
+            self.assertEqual(x["summe"], x["reinvermoegen"] + sum(x["schulden"].values()))
+            self.assertEqual(sum(v for _, v in x["eigenkapital"]), x["reinvermoegen"])
+            self.assertEqual(sum(e["einnahmen"].values()), u["einnahmen"])
+            self.assertEqual(sum(v for z in e["ausgaben"].values() for v in z.values()), u["ausgaben"])
+            self.assertEqual(sum(e["wert"].values()), u["wertaenderung"])
+            self.assertEqual(sum(v for v, _ in g.monate(self.b, j)), u["einnahmen"])
+            self.assertEqual(sum(v for _, v in g.monate(self.b, j)), u["ausgaben"])
+        fluss = g.kapitalfluss(self.b, 2024)
+        self.assertEqual((fluss["Zinsen"], fluss[g.TILGUNG], fluss[g.SPAREN]), (D(-10), D(-100), D(-450)))
+
+    def test_single_figures(self):
+        z = g.Bericht(self.b, 2024, heute=date(2025, 3, 1))
+        self.assertEqual((z.einnahmen("Gehalt"), z.einnahmen("gehalt", 2023)), (D(0), D(2000)))
+        self.assertEqual((z.ausgaben("Essen", z.vorjahr), z.gruppe("Zinsen"), z.schulden("Kredit")), (D(300), D(10), D(900)))
+        self.assertEqual((z.vermoegen("Fahrzeuge"), z.vermoegen("Auto", 2023)), (D(4000), D(5000)))
+        self.assertFalse(z.vorlaeufig)
+        self.assertTrue(g.Bericht(self.b, 2024, heute=date(2024, 12, 31)).vorlaeufig)
+        with self.assertRaisesRegex(g.Vorlagenfehler, "Essne.*Essen"):
+            z.ausgaben("Essne")
+        with self.assertRaisesRegex(ValueError, "2020"):
+            g.Bericht(self.b, 2020)
+
+    def test_the_axis_holds_every_column(self):
+        for werte in ([D(287383), D(18552)], [D(-50), D(120)], [D(0)], [D(-7)]):
+            f = g._Feld(werte)
+            self.assertTrue(f.unten <= min(werte) and f.oben >= max(werte), werte)
+
+
+@JINJA
+class Vorlage(unittest.TestCase):
+    def setUp(self):
+        self.b = buecher(mit_kredit())
+
+    def text(self, vorlage, jahr=2024, heute=date(2025, 3, 1), pruefungen=()):
+        return g.fuellen(vorlage, g.Bericht(self.b, jahr, pruefungen, heute))
+
+    def test_conditions_and_figures(self):
+        v = '<h2>A</h2>{% if ausgaben("Essen") > 200 %}viel: {{ ausgaben("Essen")|euro }}{% else %}wenig{% endif %}'
+        self.assertIn("viel: 300,00 €", self.text(v, 2023))
+        self.assertIn("wenig", self.text(v, 2024))
+
+    def test_the_contents_are_made_from_the_headings(self):
+        t = self.text("vorn<h2>Eins &amp; zwei</h2>x<h2>Drei</h2>y")
+        self.assertIn('<li><a href="#k1">Eins &amp; zwei</a></li><li><a href="#k2">Drei</a></li></ol></nav>vorn</section>', t)
+
+    def test_a_mistake_is_named_with_its_line(self):
+        for v, was in (('\n\n{{ ausgaben("Essne") }}', "Zeile 3.*Essen"), ("\n{% if jahr %}", "Zeile 2"), ("{{ gibtsnicht }}", "gibtsnicht")):
+            with self.assertRaisesRegex(g.Vorlagenfehler, was):
+                self.text(v)
+
+    def test_a_name_cannot_break_the_page(self):
+        self.b.namen = {k: "<b>&" if v == "Kredit" else v for k, v in self.b.namen.items()}
+        t = self.text("<h2>B</h2>{{ bilanz() }}")
+        self.assertIn("&lt;b&gt;&amp;", t)
+        self.assertNotIn("<b>&<", t)
+
+    def test_the_template_that_comes_along_fits_every_year(self):
+        v = g.VORLAGE_MITGELIEFERT.read_text(encoding="utf-8")
+        for j in (2023, 2024, 2025):
+            t = self.text(v, j, pruefungen=[("bean-check", "Buchungen", [])])
+            self.assertIn(f"<h1>Geschäftsbericht<br>{j}</h1>", t)
+            self.assertIn("gehen alle Summen auf", t)
+            self.assertNotIn("http", t.replace("http://www.w3.org", ""))
+        self.assertIn("Rente in Aussicht", self.text(v, 2024))
+        self.assertIn("nicht bestätigen", self.text(v, pruefungen=[("bean-check", "Buchungen", ["falsch"])]))
+        self.assertIn("nicht bestätigen", self.text(v, pruefungen=[("Arelle", "XBRL", None)]))
+
+    def test_from_the_command_line(self):
+        with tempfile.TemporaryDirectory() as t:
+            ordner = Path(t)
+            quelle = Path(__file__).with_name("example")
+            for d in quelle.iterdir():
+                if d.suffix in (".yaml", ".csv"):
+                    (ordner / d.name).write_bytes(d.read_bytes())
+            jahr = re.search(r"\d{4}", next(d.name for d in quelle.glob("*.yaml") if "haushalt:" in d.read_text(encoding="utf-8")))[0]
+            (ordner / g.VORLAGE).write_text("{% set name = 'Muster' %}<h2>Nur {{ jahr }}</h2>", encoding="utf-8")
+            aus = io.StringIO()
+            with contextlib.redirect_stdout(aus):
+                ende = pytaxde.main([t, "--bericht", jahr])
+            self.assertEqual(ende, 0, aus.getvalue())
+            (datei,) = ordner.rglob(f"Geschäftsbericht {jahr}.html")
+            self.assertIn(f"<h2>Nur {jahr}</h2>", datei.read_text(encoding="utf-8"))
+
+
+@JINJA
+class ImLauf(unittest.TestCase):
+    """The reports come out of every full run, once the folder has its own template."""
+    HAUSHALT = "jahr: {}\nhaushalt:\n  vermoegen:\n    - {{bezeichnung: Auto, typ: fahrzeug, stand: {}-06-30, betrag: 5000}}\n"
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.ordner = Path(t.name)
+        for j in (2023, 2024, 2025):
+            (self.ordner / f"{j}.yaml").write_text(self.HAUSHALT.format(j, j), encoding="utf-8")
+
+    def lauf(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(export, "werkzeug", return_value=None):
+            return pytaxde.main([str(self.ordner), *argv]), out.getvalue()
+
+    def vorlage(self, text):
+        (self.ordner / g.VORLAGE).write_text(text, encoding="utf-8")
+
+    def test_every_full_run_writes_them(self):
+        self.lauf("--json")
+        self.assertEqual((self.lauf("--alles")[0], g.vorhandene(self.ordner)), (0, {}))      # no template of its own
+        self.vorlage("{# {% set ab_jahr = 2020 %} #}{% set ab_jahr = 2024 %}<h2>{{ jahr }}</h2>")
+        code, text = self.lauf("--alles")
+        self.assertEqual((code, list(g.vorhandene(self.ordner))), (0, [2024, 2025]), text)
+        datei = g.vorhandene(self.ordner)[2025]
+        vorher = datei.stat().st_mtime_ns
+        self.lauf("--alles")
+        self.assertEqual(datei.stat().st_mtime_ns, vorher)                   # the same report is not written again
+
+    def test_a_broken_template_is_not_in_order(self):
+        self.lauf("--json")
+        self.vorlage("\n{{ ausgaben('gibtsnicht') }}")
+        code, text = self.lauf("--alles")
+        self.assertEqual(code, 1)
+        self.assertIn("Geschäftsbericht Vorlage.html, Zeile 2", text)
+        self.assertIn("Nicht in Ordnung: Buchführung", text)
+
+    def test_a_year_that_has_not_begun_waits(self):
+        v = "{% set ab_jahr = 2024 %}"
+        self.assertEqual(g.jahre_der_vorlage(v, (2023, 2024, 2025, 2026), date(2025, 12, 31)), [2024, 2025])
+        self.assertEqual(g.jahre_der_vorlage(v, (2023, 2024, 2025, 2026), date(2026, 1, 1)), [2024, 2025, 2026])
+        self.assertEqual(g.jahre_der_vorlage("", (2023, 2024), date(2026, 1, 1)), [2023, 2024])
+
+    def test_the_viewer_links_them(self):
+        self.vorlage("{% set ab_jahr = 2025 %}<h2>{{ jahr }}</h2>")
+        self.lauf("--bericht")
+        s = server(self.ordner)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        try:
+            basis = f"http://127.0.0.1:{s.server_address[1]}/"
+            with urllib.request.urlopen(basis + "daten.json") as r:
+                self.assertEqual(json.loads(r.read())["berichte"], {"2025": "bericht/2025"})
+            with urllib.request.urlopen(basis + "bericht/2025") as r:
+                self.assertIn(b"<h2>2025</h2>", r.read())
+            for pfad in ("bericht/2024", "bericht/..%2F2025.yaml"):
+                with self.assertRaises(urllib.error.HTTPError):
+                    urllib.request.urlopen(basis + pfad)
+        finally:
+            s.shutdown()
+            s.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
