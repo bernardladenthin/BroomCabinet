@@ -20,7 +20,9 @@ condition. Its language is Jinja (https://jinja.palletsprojects.com), the only t
     <h2>...</h2>                                                            a chapter; the contents are made from them
 
 `Bericht` below is what a template can use. A name nobody ever booked under is an error and not 0: a slip of the pen must
-not print a wrong sentence. What was booked in another year only is 0.
+not print a wrong sentence. What was booked in another year only is 0, and so is a line of the balance sheet no year has.
+So one template does for every year, with a rent or with a house. The first year in the books has none before it
+(`erstes_jahr`): its tables and key figures stand alone.
 
 THE LAYOUT of the balance sheet follows the HGB where a household has something to put there (assets by how long they
 stay, net wealth and debts on the other side). THE VALUATION does not: a house or a pension contract is shown at what it
@@ -33,6 +35,7 @@ from datetime import date
 from decimal import Decimal as D
 from html import escape
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import export_beancount, export_xbrl
 from .buchfuehrung import AKTIVA, AUSGABEN, EINNAHMEN, NULL, OFFEN, SCHULDEN, WERT, ZINSEN, Buecher, konto_teil, summe, uebersicht
@@ -52,6 +55,7 @@ ARTEN = {
     "Konto": ("Bankguthaben und Kasse", "Bankguthaben und Kasse", "Saldo laut Kontoauszug"),
 }
 SONSTIGE = "Sonstige Vermögensgegenstände"
+_LEER = {zeile: NULL for _, zeile, _ in ARTEN.values()}           # lines a template may always ask for
 GLIEDERUNG = [("A. Anlagevermögen", ("Sachanlagen", "Finanzanlagen")),
               ("B. Umlaufvermögen", ("Forderungen", "Bankguthaben und Kasse", SONSTIGE))]
 MONATE = ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez")
@@ -60,7 +64,8 @@ TITEL = {"oepnv": "ÖPNV", "kfz": "Auto", "koerperpflege": "Körperpflege", "geb
          "buecher": "Bücher", "mobilitaet": "Mobilität", "vermoegensaufbau": "Vermögensaufbau", "haushaltsgeraete": "Haushaltsgeräte",
          "nebeneinkuenfte": "Nebeneinkünfte", "versicherung-haus": "Versicherungen Haus", "versicherung-kfz": "Versicherungen Auto",
          "versicherung-person": "Versicherungen Person", "bank": "Bankentgelte", "unklar": "Nicht geklärt", "zuwendung": "Zuwendungen",
-         "erstattung": "Steuererstattung", "verkauf": "Verkäufe", "dividende": "Dividenden", "spende": "Spenden"}
+         "erstattung": "Steuererstattung", "verkauf": "Verkäufe", "dividende": "Dividenden", "spende": "Spenden",
+         "einnahmen": "Zurückgezahlte Einnahmen"}          # as a group of spending: what went back to who had paid it
 BLAU, HELLBLAU, ORANGE, TUERKIS, GRUEN, VIOLETT = "#257de0", "#9dc8f7", "#f47230", "#00b894", "#008a17", "#6a4ce2"
 
 
@@ -203,10 +208,10 @@ def tag(d) -> str:
     return f"{date.fromisoformat(str(d)[:10]):%d.%m.%Y}"
 
 
-def _tabelle(kopf: list, zeilen: list, klasse="") -> str:
-    """Rows of (css class, cells); the first cell is text, the others are figures."""
+def _tabelle(kopf: list, zeilen: list, klasse="", spalten=None) -> str:
+    """Rows of (css class, cells); the first cell is text, the others are figures. `spalten`: only the first so many."""
     def z(zellen, t):
-        return "".join(f"<{t}{' class=n' if i else ''}>{x}</{t}>" for i, x in enumerate(zellen))
+        return "".join(f"<{t}{' class=n' if i else ''}>{x}</{t}>" for i, x in enumerate(zellen[:spalten]))
     return (f'<table class="{klasse}"><thead><tr>{z(kopf, "th")}</tr></thead><tbody>'
             + "".join(f'<tr class="{k}">{z(x, "td")}</tr>' for k, x in zeilen) + "</tbody></table>")
 
@@ -322,7 +327,7 @@ def bild_struktur(x: dict) -> str:
     return out + _legende([(f, n) for f, n, w in oben + unten if w > 0])
 
 
-def _bilanz_html(x: dict, v: dict, jahr: int) -> str:
+def _bilanz_html(x: dict, v: dict, jahr: int, spalten=None) -> str:
     def aktiva():
         for teil, abschnitte in GLIEDERUNG:
             s = [_summe(w for (a, _), z in q["aktiva"].items() if a in abschnitte for w in z.values()) for q in (x, v)]
@@ -348,11 +353,11 @@ def _bilanz_html(x: dict, v: dict, jahr: int) -> str:
             yield "", [escape(n), eur(x["schulden"].get(n, NULL)), eur(v["schulden"].get(n, NULL))]
         yield "summe", ["Bilanzsumme", eur(x["reinvermoegen"] + s[0]), eur(v["reinvermoegen"] + s[1])]
     kopf = [f"{jahr} in €", f"{jahr - 1} in €"]
-    return ('<div class="zwei">' + _tabelle(["Aktiva", *kopf], list(aktiva()), "bilanz")
-            + _tabelle(["Passiva", *kopf], list(passiva()), "bilanz") + "</div>")
+    return ('<div class="zwei">' + _tabelle(["Aktiva", *kopf], list(aktiva()), "bilanz", spalten)
+            + _tabelle(["Passiva", *kopf], list(passiva()), "bilanz", spalten) + "</div>")
 
 
-def _ergebnis_html(x: dict, v: dict, u: dict, w: dict, jahr: int) -> str:
+def _ergebnis_html(x: dict, v: dict, u: dict, w: dict, jahr: int, spalten=None) -> str:
     def zeile(n, a, b, klasse=""):
         return klasse, [escape(n), eur(a), eur(b), eur(a - b, plus=True)]
 
@@ -370,10 +375,10 @@ def _ergebnis_html(x: dict, v: dict, u: dict, w: dict, jahr: int) -> str:
     if u["offen"] or w["offen"]:
         z.append(zeile("Noch nicht zugeordnet", u["offen"], w["offen"]))
     z.append(zeile("Veränderung des Reinvermögens", u["veraenderung"], w["veraenderung"], "summe"))
-    return _tabelle(["", f"{jahr} in €", f"{jahr - 1} in €", "Unterschied"], z, "ergebnis")
+    return _tabelle(["", f"{jahr} in €", f"{jahr - 1} in €", "Unterschied"], z, "ergebnis", spalten)
 
 
-def _fluss_html(b: Buecher, jahr: int) -> str:
+def _fluss_html(b: Buecher, jahr: int, spalten=None) -> str:
     beide = [kapitalfluss(b, jahr), kapitalfluss(b, jahr - 1)]
     z = []
     for gruppe, zeilen in FLUSS:
@@ -383,7 +388,7 @@ def _fluss_html(b: Buecher, jahr: int) -> str:
     anfang, mitte, ende = (summe(b.stand(date(j, 12, 31)), *LIQUIDE) for j in (jahr - 2, jahr - 1, jahr))
     z += [("summe", ["Veränderung der Konten", eur(ende - mitte, plus=True), eur(mitte - anfang, plus=True)]),
           ("", ["Alle Konten am Anfang des Jahres", eur(mitte), eur(anfang)]), ("", ["Alle Konten am Ende", eur(ende), eur(mitte)])]
-    return _tabelle(["", f"{jahr} in €", f"{jahr - 1} in €"], z, "ergebnis")
+    return _tabelle(["", f"{jahr} in €", f"{jahr - 1} in €"], z, "ergebnis", spalten)
 
 
 def _notiz(t: str) -> str:
@@ -463,6 +468,8 @@ class Bericht:
         if jahr not in self._u:
             raise ValueError(f"für {jahr} gibt es keinen Haushalt in den Büchern, nur {', '.join(map(str, self._u))}")
         self.jahr, self.vorjahr = jahr, jahr - 1
+        self.erstes_jahr = self.vorjahr not in self._u
+        self._spalten = 2 if self.erstes_jahr else None            # the name and this year
         self.stand = min(self._u[jahr]["bis"], date(jahr, 12, 31))
         self.vorlaeufig = (heute or date.today()) <= date(jahr, 12, 31) or self.stand < date(jahr, 12, 31)
         self.pruefungen = list(pruefungen)
@@ -494,8 +501,9 @@ class Bericht:
     def veraenderung(self, j=None) -> D:
         return self._zahl("veraenderung", j)
 
-    def wertaenderung(self, j=None) -> D:
-        return self._zahl("wertaenderung", j)
+    def wertaenderung(self, name=None, j=None) -> D:
+        """The change in value of everything, or of a line of the balance sheet ("Immobilien")."""
+        return self._finden("wertaenderung", name, j, lambda y: {**_LEER, **self._ergebnisse[y]["wert"]}) if name else self._zahl("wertaenderung", j)
 
     def offen(self, j=None) -> D:
         return self._zahl("offen", j)
@@ -527,8 +535,22 @@ class Bericht:
         """All assets, or a line of the balance sheet ("Immobilien") or a single one by its name."""
         def je(y):
             z = self._bilanzen[y]["aktiva"]
-            return {**{n: v for t in z.values() for n, v in t.items()}, **{n: _summe(t.values()) for (_, n), t in z.items()}}
+            return {**_LEER, **{n: v for t in z.values() for n, v in t.items()}, **{n: _summe(t.values()) for (_, n), t in z.items()}}
         return self._finden("vermoegen", name, j, je) if name else self.bilanzsumme(j)
+
+    def posten(self, zeile=None) -> list:
+        """The single assets of this year and the last, the accounts aside, or those of one line ("Fahrzeuge"); each with name,
+        zeile, betrag, vorjahr (amounts), neu and weg (it came or went between the two years)."""
+        if zeile:
+            self.vermoegen(zeile)                                 # an unknown name is an error here too
+        je = {}
+        for i, j in enumerate((self.jahr, self.vorjahr)):
+            for (_, z), t in self._bilanzen[j]["aktiva"].items():
+                if z.casefold() == zeile.casefold() if zeile else z != ARTEN["Konto"][1]:
+                    for n, v in t.items():
+                        je.setdefault((z, n), [NULL, NULL])[i] = v
+        return [SimpleNamespace(name=n, zeile=z, betrag=a, vorjahr=b, neu=not b and not self.erstes_jahr, weg=not a)
+                for (z, n), (a, b) in sorted(je.items(), key=lambda i: (-max(i[1]), i[0]))]
 
     def schulden(self, name=None, j=None) -> D:
         z = self._bilanzen[j or self.jahr]["schulden"]
@@ -543,7 +565,8 @@ class Bericht:
     # ---- tables and charts
     def kennzahlen(self) -> str:
         def kachel(name, f, schreiben, klasse=""):
-            return f'<div class="{klasse}"><span>{name}</span><b>{schreiben(f())}</b><span>Vorjahr {schreiben(f(self.vorjahr))}</span></div>'
+            vorjahr = "" if self.erstes_jahr else f"<span>Vorjahr {schreiben(f(self.vorjahr))}</span>"
+            return f'<div class="{klasse}"><span>{name}</span><b>{schreiben(f())}</b>{vorjahr}</div>'
 
         def ganz(x):
             return f"{eur(x, 0)} €"
@@ -559,7 +582,7 @@ class Bericht:
         return bild_jahre([(j, u["reinvermoegen"]) for j, u in self._u.items() if ab <= j <= self.jahr], "Reinvermögen je Jahr")
 
     def bilanz(self) -> str:
-        return bild_struktur(self._bilanzen[self.jahr]) + _bilanz_html(self._bilanzen[self.jahr], self._bilanzen[self.vorjahr], self.jahr)
+        return bild_struktur(self._bilanzen[self.jahr]) + _bilanz_html(self._bilanzen[self.jahr], self._bilanzen[self.vorjahr], self.jahr, self._spalten)
 
     def bild_monate(self) -> str:
         return bild_monate(monate(self._b, self.jahr), "Einnahmen und Ausgaben je Monat")
@@ -569,10 +592,10 @@ class Bericht:
 
     def ergebnis(self) -> str:
         leer = dict.fromkeys(("einnahmen", "ausgaben", "wertaenderung", "offen", "veraenderung"), NULL)
-        return _ergebnis_html(self._ergebnisse[self.jahr], self._ergebnisse[self.vorjahr], self._u[self.jahr], self._u.get(self.vorjahr, leer), self.jahr)
+        return _ergebnis_html(self._ergebnisse[self.jahr], self._ergebnisse[self.vorjahr], self._u[self.jahr], self._u.get(self.vorjahr, leer), self.jahr, self._spalten)
 
     def kapitalfluss(self) -> str:
-        return _fluss_html(self._b, self.jahr)
+        return _fluss_html(self._b, self.jahr, self._spalten)
 
     def groesste_aenderungen(self, anzahl=6) -> str:
         """The categories of spending that changed most against the year before."""

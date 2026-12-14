@@ -110,6 +110,21 @@ class Zahlen(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "2020"):
             g.Bericht(self.b, 2020)
 
+    def test_what_came_and_went(self):
+        je = {j: {p.name: p for p in g.Bericht(self.b, j).posten()} for j in (2023, 2024, 2025)}
+        self.assertFalse(any(p.neu or p.weg for p in je[2023].values()))                 # nothing is new in the first year
+        self.assertEqual((je[2024]["Auto"].betrag, je[2024]["Auto"].vorjahr, je[2024]["Auto"].neu), (D(4000), D(5000), False))
+        for j in (2024, 2025):
+            for n, p in je[j].items():
+                self.assertEqual((p.neu, p.weg), (not p.vorjahr, not p.betrag), n)
+        self.assertTrue(any(p.neu or p.weg for j in (2024, 2025) for p in je[j].values()))
+        z = g.Bericht(self.b, 2024)
+        self.assertEqual([p.name for p in z.posten("fahrzeuge")], ["Auto"])
+        self.assertEqual((z.wertaenderung("Fahrzeuge"), z.wertaenderung()), (D(-1000), next(u for u in uebersicht(self.b) if u["jahr"] == 2024)["wertaenderung"]))
+        self.assertEqual((z.vermoegen("Immobilien"), z.wertaenderung("Immobilien"), z.posten("Immobilien")), (D(0), D(0), []))
+        with self.assertRaises(g.Vorlagenfehler):
+            z.posten("Fahrzeug")
+
     def test_the_axis_holds_every_column(self):
         for werte in ([D(287383), D(18552)], [D(-50), D(120)], [D(0)], [D(-7)]):
             f = g._Feld(werte)
@@ -154,6 +169,14 @@ class Vorlage(unittest.TestCase):
         self.assertIn("Rente in Aussicht", self.text(v, 2024))
         self.assertIn("nicht bestätigen", self.text(v, pruefungen=[("bean-check", "Buchungen", ["falsch"])]))
         self.assertIn("nicht bestätigen", self.text(v, pruefungen=[("Arelle", "XBRL", None)]))
+
+    def test_the_first_year_stands_alone(self):
+        alles = "<h2>A</h2>{{ kennzahlen() }}{{ bilanz() }}{{ ergebnis() }}{{ kapitalfluss() }}{{ erstes_jahr }}"
+        erstes, zweites = self.text(alles, 2023), self.text(alles, 2024)
+        self.assertNotRegex(erstes, "2022|Vorjahr|Unterschied")
+        self.assertIn("True</section>", erstes)
+        for was in ("2023 in €", "Vorjahr", "Unterschied", "False</section>"):
+            self.assertIn(was, zweites)
 
     def test_from_the_command_line(self):
         with tempfile.TemporaryDirectory() as t:

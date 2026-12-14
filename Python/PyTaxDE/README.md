@@ -457,7 +457,8 @@ One household per year: with the returns of two people for one year there is no 
 outlook. It is one file without any outside part and prints on A4. The words and the order come from a template in
 [Jinja](https://jinja.palletsprojects.com) (`pip install jinja2`), the same one for every year: `Geschäftsbericht
 Vorlage.html` beside `Steuererklärungen.json`, else `taxde/geschaeftsbericht.vorlage.html`. It can ask for any figure, as in
-`{% if ausgaben("Cloud") > 1000 %} ... {% endif %}`; what there is stands in `taxde/geschaeftsbericht.py`. Once the folder has
+`{% if ausgaben("Cloud") > 1000 %} ... {% endif %}`; what there is stands in `taxde/geschaeftsbericht.py`. So one template does
+for all years: `{% if vermoegen("Immobilien") %}` is about the house, `{% if not vermoegen("Immobilien") %}` about the rent before it. Once the folder has
 its own template, `--export` and `--alles` make the reports anew each time, from the year of its line `{% set ab_jahr = 2025 %}`
 on, and the viewer's overview links them.
 
