@@ -281,7 +281,10 @@ class Vermoegen(unittest.TestCase):
         h = hh({"vermoegen": [{**auto, "kauf": kauf}, {**auto, "betrag": 0, "kauf": kauf, "verkauf": verkauf}]})
         self.assertEqual(h.vermoegen[0]["kauf"], {"datum": "2026-03-01", "betrag": D("1000.00")})
         self.assertEqual(h.vermoegen[1]["verkauf"], {"datum": "2026-09-01", "betrag": D("800.00")})
-        for falsch in ({"kauf": 1000}, {"kauf": {"datum": "2026-03-01"}}, {"kauf": {**kauf, "ort": "x"}}, {"kauf": {**kauf, "betrag": -1}},
+        h = hh({"vermoegen": [{**auto, "betrag": 0, "verkauf": {**verkauf, "geschaetzt": 850}}]})
+        self.assertEqual(h.vermoegen[0]["verkauf"]["geschaetzt"], D("850.00"))
+        for falsch in ({"betrag": 0, "verkauf": {**verkauf, "geschaetzt": -1}}, {"kauf": {**kauf, "geschaetzt": 1}}, {"kauf": 1000},
+                       {"kauf": {"datum": "2026-03-01"}}, {"kauf": {**kauf, "ort": "x"}}, {"kauf": {**kauf, "betrag": -1}},
                        {"kauf": {**kauf, "datum": "2027-01-01"}}, {"verkauf": verkauf},
                        {"betrag": 0, "kauf": {**kauf, "datum": "2026-10-01"}, "verkauf": verkauf}):
             with self.subTest(falsch), self.assertRaisesRegex(ValueError, "Auto"):

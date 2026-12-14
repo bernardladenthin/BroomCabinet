@@ -31,6 +31,8 @@ year, and so the two can be checked against each other.
         - {bezeichnung: Auto, typ: fahrzeug, stand: 2026-12-31, betrag: 9000, kauf: {datum: 2026-04-01, betrag: 10000}}
                                   # kauf, verkauf: what was paid and what came in, for the books (taxde/buchfuehrung.py);
                                   # sold in the year: betrag 0. The bookings of the price have a rule with `art: sparen`
+                                  # verkauf: {datum, betrag, geschaetzt: 8200} -- what it was estimated at on that day:
+                                  # the books then show the price's difference to it on its own
       anwartschaften:     # a pension promised, per month: shown with its receipt, never part of the wealth
         - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02,
            belege: ["Renteninformation 2026.pdf"]}
@@ -214,10 +216,11 @@ def _vermoegen(p: dict, jahr: int, h: Haushalt) -> dict:
         v["veraenderung"] = v["betrag"] - v["anfang"]
     for k in ("kauf", "verkauf"):
         if k in p:
-            if not isinstance(p[k], dict) or set(p[k]) != {"datum", "betrag"}:
-                raise ValueError(f"haushalt.vermoegen: {name}: {k} braucht datum und betrag")
-            v[k] = {"datum": datum(p[k]["datum"]).isoformat(), "betrag": cent(dec(p[k]["betrag"]))}
-            if v[k]["betrag"] < 0 or v[k]["datum"] > v["stand"]:
+            x = p[k]
+            if not isinstance(x, dict) or set(x) - ({"geschaetzt"} if k == "verkauf" else set()) != {"datum", "betrag"}:
+                raise ValueError(f"haushalt.vermoegen: {name}: {k} braucht datum und betrag{' (und geschaetzt)' if k == 'verkauf' else ''}")
+            v[k] = {"datum": datum(x["datum"]).isoformat(), **{b: cent(dec(x[b])) for b in ("betrag", "geschaetzt") if b in x}}
+            if min(v[k]["betrag"], v[k].get("geschaetzt", 0)) < 0 or v[k]["datum"] > v["stand"]:
                 raise ValueError(f"haushalt.vermoegen: {name}: {k} nach dem stand oder mit negativem betrag")
     if "verkauf" in v and (v["betrag"] or v["verkauf"]["datum"] < v.get("kauf", v["verkauf"])["datum"]):
         raise ValueError(f"haushalt.vermoegen: {name}: verkauft, also betrag: 0 und der Verkauf nicht vor dem Kauf")

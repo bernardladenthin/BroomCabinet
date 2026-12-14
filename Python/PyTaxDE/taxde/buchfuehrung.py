@@ -308,8 +308,12 @@ class _Bau:
         bewertet = mit_noten or typ in BEWERTET
         gegen, verkauf = WERT + (konto_teil(typ),) if bewertet else OFFEN + ("Bestand",), self._im_jahr(v, "verkauf")
         if verkauf:                              # first worth what it brought, then gone
-            self.auf(_tag(verkauf["datum"]), ko, verkauf["betrag"], gegen, f"{name}: Wert beim Verkauf", not bewertet)
-            self.satz(_tag(verkauf["datum"]), f"{name}: verkauft", (ko, -verkauf["betrag"]), (OFFEN + ("Sparen",), verkauf["betrag"]))
+            am, besser = _tag(verkauf["datum"]), gegen
+            if "geschaetzt" in verkauf:          # the loss up to that day, and on its own what the price differs from it
+                self.auf(am, ko, verkauf["geschaetzt"], gegen, f"{name}: geschätzter Wert beim Verkauf", not bewertet)
+                besser = WERT + ("Verkauf-gegen-Schätzung",) if bewertet else gegen
+            self.auf(am, ko, verkauf["betrag"], besser, f"{name}: Wert beim Verkauf", not bewertet)
+            self.satz(am, f"{name}: verkauft", (ko, -verkauf["betrag"]), (OFFEN + ("Sparen",), verkauf["betrag"]))
         self.auf(tag, ko, betrag, gegen,
                  f"{name}: {'Wert' if bewertet else 'Stand'} laut Angabe", not bewertet,
                  **({"notiz": v["notiz"]} if v.get("notiz") else {}))

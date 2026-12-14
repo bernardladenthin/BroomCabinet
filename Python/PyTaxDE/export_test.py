@@ -208,6 +208,18 @@ class Sonderfaelle(unittest.TestCase):
                 self.assertEqual([(u["jahr"], u["wertaenderung"], u["einnahmen"], u["ausgaben"], u["offen"]) for u in uebersicht(b)
                                   if u["jahr"] > 2022], [(2023, -200, 0, 0, 0), (2024, -150, 0, 0, 0), (2025, 0, 0, 0, 0)])
 
+    def test_a_sale_against_its_estimate(self):
+        for preis, abweichung in ((450, -50), (520, 20)):
+            with self.subTest(preis):
+                b = jahre(j2023=(600, dict(vermoegen=[wert("Auto", "fahrzeug", "2023-12-31", 600)])),
+                          j2024=(preis, dict(konten=[giro(0, preis, "2024-06-03")], vermoegen=[wert(
+                              "Auto", "fahrzeug", "2024-06-01", 0,
+                              verkauf={"datum": "2024-06-01", "betrag": D(preis), "geschaetzt": D(500)})],
+                              buchungen=[buchung("2024-06-03", preis, "Käufer", "auto", art="sparen")])))
+                self.pruefen(b, wertaenderung=preis - 600, offen=0)
+                self.assertEqual({k[-1]: -v for k, v in b.bewegung(2024).items() if k[1:2] == ("Wertänderung",)},
+                                 {"Fahrzeug": -100, "Verkauf-gegen-Schätzung": abweichung})
+
     def test_a_sale_that_was_never_paid_in_is_open(self):
         b = jahre(j2023=(600, dict(vermoegen=[wert("Auto", "fahrzeug", "2023-12-31", 600)])),
                   j2024=(0, dict(vermoegen=[wert("Auto", "fahrzeug", "2024-06-01", 0, verkauf={"datum": "2024-06-01", "betrag": D(450)})])))
