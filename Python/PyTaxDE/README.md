@@ -334,6 +334,9 @@ haushalt:
        buchung: 'Tilgung (?P<tilgung>[\d.]+,\d\d) Zinsen (?P<zinsen>[\d.]+,\d\d)'}
   vermoegen:                     # what is owned and owed, each with its own date
     - {bezeichnung: Tagesgeld, typ: konto, stand: 2026-03-31, betrag: 4310.55}
+    - {bezeichnung: Auto, typ: fahrzeug, stand: 2026-12-31, betrag: 9000, kauf: {datum: 2026-04-01, betrag: 10000}}
+                                 # kauf/verkauf in the year: booked at that price, the rest is a change in value;
+                                 # sold: betrag 0. The payment itself needs a rule with `art: sparen`
   vorjahr: "Steuererklärung 2025.yaml"   # what is not valued again this year comes from there (kept once)
   anwartschaften:                # pensions promised, per month; shown with their receipts, not part of the wealth
     - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02}

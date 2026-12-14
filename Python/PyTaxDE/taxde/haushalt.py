@@ -28,6 +28,9 @@ year, and so the two can be checked against each other.
            bauteile: [{bezeichnung: Dach, kosten: 15000, jahre: 50}]}
       vermoegen:          # what is owned (positive) and owed (negative), each with its own date
         - {bezeichnung: Tagesgeld, typ: konto, stand: 2026-12-31, betrag: 2500, anfang: 2100}
+        - {bezeichnung: Auto, typ: fahrzeug, stand: 2026-12-31, betrag: 9000, kauf: {datum: 2026-04-01, betrag: 10000}}
+                                  # kauf, verkauf: what was paid and what came in, for the books (taxde/buchfuehrung.py);
+                                  # sold in the year: betrag 0. The bookings of the price have a rule with `art: sparen`
       anwartschaften:     # a pension promised, per month: shown with its receipt, never part of the wealth
         - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02,
            belege: ["Renteninformation 2026.pdf"]}
@@ -209,6 +212,15 @@ def _vermoegen(p: dict, jahr: int, h: Haushalt) -> dict:
     if "anfang" in p:
         v["anfang"] = cent(dec(p["anfang"]))
         v["veraenderung"] = v["betrag"] - v["anfang"]
+    for k in ("kauf", "verkauf"):
+        if k in p:
+            if not isinstance(p[k], dict) or set(p[k]) != {"datum", "betrag"}:
+                raise ValueError(f"haushalt.vermoegen: {name}: {k} braucht datum und betrag")
+            v[k] = {"datum": datum(p[k]["datum"]).isoformat(), "betrag": cent(dec(p[k]["betrag"]))}
+            if v[k]["betrag"] < 0 or v[k]["datum"] > v["stand"]:
+                raise ValueError(f"haushalt.vermoegen: {name}: {k} nach dem stand oder mit negativem betrag")
+    if "verkauf" in v and (v["betrag"] or v["verkauf"]["datum"] < v.get("kauf", v["verkauf"])["datum"]):
+        raise ValueError(f"haushalt.vermoegen: {name}: verkauft, also betrag: 0 und der Verkauf nicht vor dem Kauf")
     if st.year < jahr:
         h.befunde.append(f"Vermögen {name}: Stand {tag(st)} ist älter als das Jahr {jahr}")
     return v
@@ -476,7 +488,7 @@ def _vorjahr(name: str, pfad, jahr: int, h: Haushalt):
         vor = ((yaml.safe_load(f) or {}).get("haushalt") or {}).get("vermoegen") or []
     hier = {v["bezeichnung"] for v in h.vermoegen} | {k.get("bezeichnung") for k in h.kredite}
     for p in vor:
-        if p.get("bezeichnung") not in hier:
+        if p.get("bezeichnung") not in hier and "verkauf" not in p:       # sold: gone with its year
             v = _vermoegen(p, jahr, h)
             v["notiz"] = f"aus {name}" + (f"; {v['notiz']}" if v["notiz"] else "")
             v["vorjahr"] = True

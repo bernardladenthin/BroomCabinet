@@ -186,7 +186,7 @@ class _Bau:
                 self.auf(self.eroeffnung, self.konto((SCHULDEN, "Kredite"), ("kredit", name)), -_kredit_anfang(k, jahr),
                          self.gegen_neu, f"{name}: Restschuld zum Jahresanfang", not self.erstes)
         for name, v in werte.items():
-            if name not in self.posten and (self.erstes or name == depot):
+            if name not in self.posten and (self.erstes or name == depot) and not self._im_jahr(v, "kauf"):
                 gekauft = _gebucht(noten, buchungen, self._tag_im_jahr(v["stand"])) if name == depot else NULL
                 self._eroeffnen(name, v, NULL if name == depot and _alles_gekauft(papiere) else v["betrag"] - gekauft)
 
@@ -202,6 +202,11 @@ class _Bau:
         if depot:      # bought or sold after the last depot statement: the household still shows the value stated there
             netto += self.am(self.posten[depot], self.silvester) - werte[depot]["betrag"]
         self.b.jahre[jahr] = (max((t for t in tage if t), default=self.silvester), netto)
+
+    def _im_jahr(self, v: dict, was: str):
+        """The purchase or sale of an asset if it falls into this year."""
+        x = v.get(was)
+        return x if x and _tag(x["datum"]).year == self.neujahr.year else None
 
     def _tag_im_jahr(self, stand) -> date:
         return min(max(_tag(stand), self.neujahr), self.silvester)
@@ -293,10 +298,19 @@ class _Bau:
         typ, betrag, tag = v["typ"], v["betrag"], self._tag_im_jahr(v["stand"])
         if name not in self.posten:              # appears in a later year: on the day it is stated
             self.konto((SCHULDEN, "Sonstige") if betrag < 0 else (AKTIVA, konto_teil(typ)), name)
-            self.auf(tag, self.posten[name], betrag, self.gegen_neu, f"{name}: neu aufgenommen", True)
+            kauf = self._im_jahr(v, "kauf")
+            if kauf:                             # at its price, against the bookings that paid for it (art: sparen)
+                self.satz(_tag(kauf["datum"]), f"{name}: gekauft", (self.posten[name], kauf["betrag"]),
+                          (OFFEN + ("Sparen",), -kauf["betrag"]))
+            else:
+                self.auf(tag, self.posten[name], betrag, self.gegen_neu, f"{name}: neu aufgenommen", True)
         ko = self.posten[name]
         bewertet = mit_noten or typ in BEWERTET
-        self.auf(tag, ko, betrag, WERT + (konto_teil(typ),) if bewertet else OFFEN + ("Bestand",),
+        gegen, verkauf = WERT + (konto_teil(typ),) if bewertet else OFFEN + ("Bestand",), self._im_jahr(v, "verkauf")
+        if verkauf:                              # first worth what it brought, then gone
+            self.auf(_tag(verkauf["datum"]), ko, verkauf["betrag"], gegen, f"{name}: Wert beim Verkauf", not bewertet)
+            self.satz(_tag(verkauf["datum"]), f"{name}: verkauft", (ko, -verkauf["betrag"]), (OFFEN + ("Sparen",), verkauf["betrag"]))
+        self.auf(tag, ko, betrag, gegen,
                  f"{name}: {'Wert' if bewertet else 'Stand'} laut Angabe", not bewertet,
                  **({"notiz": v["notiz"]} if v.get("notiz") else {}))
         self.saldo(tag + timedelta(days=1), ko, betrag, "Stand laut Angabe")

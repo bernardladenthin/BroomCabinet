@@ -275,6 +275,18 @@ class Vermoegen(unittest.TestCase):
         self.assertEqual(h.vermoegen[0]["veraenderung"], D("500.00"))
         self.assertIn("Vermögen Auto: Stand 30.06.2025 ist älter als das Jahr 2026", h.befunde)
 
+    def test_an_asset_bought_and_sold(self):
+        auto = {"bezeichnung": "Auto", "typ": "fahrzeug", "stand": "2026-12-31", "betrag": 900}
+        kauf, verkauf = {"datum": "2026-03-01", "betrag": 1000}, {"datum": "2026-09-01", "betrag": 800}
+        h = hh({"vermoegen": [{**auto, "kauf": kauf}, {**auto, "betrag": 0, "kauf": kauf, "verkauf": verkauf}]})
+        self.assertEqual(h.vermoegen[0]["kauf"], {"datum": "2026-03-01", "betrag": D("1000.00")})
+        self.assertEqual(h.vermoegen[1]["verkauf"], {"datum": "2026-09-01", "betrag": D("800.00")})
+        for falsch in ({"kauf": 1000}, {"kauf": {"datum": "2026-03-01"}}, {"kauf": {**kauf, "ort": "x"}}, {"kauf": {**kauf, "betrag": -1}},
+                       {"kauf": {**kauf, "datum": "2027-01-01"}}, {"verkauf": verkauf},
+                       {"betrag": 0, "kauf": {**kauf, "datum": "2026-10-01"}, "verkauf": verkauf}):
+            with self.subTest(falsch), self.assertRaisesRegex(ValueError, "Auto"):
+                hh({"vermoegen": [{**auto, **falsch}]})
+
     def test_previous_year_supplies_what_is_not_valued_again(self):
         with tempfile.TemporaryDirectory() as t:
             Path(t, "vor.yaml").write_text(

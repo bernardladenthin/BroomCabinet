@@ -191,6 +191,28 @@ class Sonderfaelle(unittest.TestCase):
         b = jahre(j2023=(5, {"vermoegen": [wert("Auto", "fahrzeug", "2023-06-30", 5)]}), j2024=(0, {}))
         self.pruefen(b, bis=date(2024, 12, 31), offen_teile={"Bestand": -5})
 
+    def test_an_asset_bought_losing_value_and_sold(self):
+        auto = {"name": "Auto", "typ": "fahrzeug"}
+        for erstes in (True, False):             # bought in the first year of the books or in a later one
+            with self.subTest(erstes=erstes):
+                je = {} if erstes else {"j2022": (900, dict(konten=[giro(900, 900, "2022-12-01")]))}
+                b = jahre(**je,
+                          j2023=(700, dict(konten=[giro(900, 100, "2023-05-01")], vermoegen=[
+                              wert(**auto, stand="2023-12-31", betrag=600, kauf={"datum": "2023-05-01", "betrag": D(800)})],
+                              buchungen=[buchung("2023-05-01", -800, "Händler", "auto", art="sparen")])),
+                          j2024=(550, dict(konten=[giro(100, 550, "2024-06-03")], vermoegen=[
+                              wert(**auto, stand="2024-06-01", betrag=0, verkauf={"datum": "2024-06-01", "betrag": D(450)})],
+                              buchungen=[buchung("2024-06-03", 450, "Käufer", "auto", art="sparen")])),
+                          j2025=(550, dict(konten=[giro(550, 550, "2025-02-01")])))
+                self.assertEqual(befunde(b), [])
+                self.assertEqual([(u["jahr"], u["wertaenderung"], u["einnahmen"], u["ausgaben"], u["offen"]) for u in uebersicht(b)
+                                  if u["jahr"] > 2022], [(2023, -200, 0, 0, 0), (2024, -150, 0, 0, 0), (2025, 0, 0, 0, 0)])
+
+    def test_a_sale_that_was_never_paid_in_is_open(self):
+        b = jahre(j2023=(600, dict(vermoegen=[wert("Auto", "fahrzeug", "2023-12-31", 600)])),
+                  j2024=(0, dict(vermoegen=[wert("Auto", "fahrzeug", "2024-06-01", 0, verkauf={"datum": "2024-06-01", "betrag": D(450)})])))
+        self.pruefen(b, wertaenderung=-150, offen=-450, offen_teile={"Sparen": -450})
+
     def test_a_missing_year_opens_the_account_again(self):
         b = jahre(j2023=(60, dict(konten=[giro(100, 60, "2023-02-01")], buchungen=[buchung("2023-02-01", -40, "Markt", "essen")])),
                   j2025=(90, dict(konten=[giro(80, 90, "2025-02-01")], buchungen=[buchung("2025-02-01", 10, "Firma", "gehalt")])))
