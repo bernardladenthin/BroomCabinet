@@ -526,7 +526,8 @@ def _vorjahr(name: str, pfad, jahr: int, h: Haushalt):
         vor = ((yaml.safe_load(f) or {}).get("haushalt") or {}).get("vermoegen") or []
     hier = {v["bezeichnung"] for v in h.vermoegen} | {k.get("bezeichnung") for k in h.kredite}
     for p in vor:
-        if p.get("bezeichnung") not in hier and "verkauf" not in p:       # sold: gone with its year
+        bezahlt = p.get("typ") == "kredit" and not dec(p.get("betrag", 1))
+        if p.get("bezeichnung") not in hier and "verkauf" not in p and not bezahlt:      # sold, paid off: gone with its year
             v = _vermoegen(p, jahr, h)
             v["notiz"] = f"aus {name}" + (f"; {v['notiz']}" if v["notiz"] else "")
             v["vorjahr"] = True

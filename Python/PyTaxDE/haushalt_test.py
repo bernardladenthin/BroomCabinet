@@ -353,6 +353,7 @@ class Vermoegen(unittest.TestCase):
             Path(t, "vor.yaml").write_text(
                 "jahr: 2025\nhaushalt:\n  vermoegen:\n"
                 "    - {bezeichnung: Haus, typ: immobilie, stand: 2025-10-01, betrag: 300000}\n"
+                "    - {bezeichnung: Abbezahlt, typ: kredit, stand: 2025-12-31, betrag: 0}\n"
                 "    - {bezeichnung: Konto, typ: konto, stand: 2025-12-31, betrag: 900}\n", encoding="utf-8")
             h = haushalt({"jahr": 2026, "haushalt": {"vorjahr": "vor.yaml", "vermoegen": [
                 {"bezeichnung": "Konto", "typ": "konto", "stand": "2026-12-31", "betrag": 1200}]}}, R, t, (), Path(t, "dieses.yaml"))
