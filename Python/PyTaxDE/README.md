@@ -34,6 +34,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
+| `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
 | `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
@@ -42,6 +43,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
 | `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `gegenrechnung_test.py` | the comparison with GETTSIM, and GETTSIM itself if it is installed |
 | `privacy_test.py` | refuses drive letters, home directories, e-mail addresses, tax numbers, tax IDs and IBANs in this project; given the folder of your real returns, also every word and number of them |
 
 Needs PyYAML (`requirements.txt`); everything else is the standard library. `--help` and the tests'
@@ -59,6 +61,7 @@ imports work without it.
     python pytaxde.py example --json [--jahr 2025]             write Steuererklärungen.json, or only those years' blocks
     python pytaxde.py <folder> --regelmaessig [--details]      regular receipts and bookings that are missing
     python pytaxde.py example --export                         the household's books as Beancount and XBRL, checked
+    python pytaxde.py example --gegenrechnung                  the tax worked out again by GETTSIM, if installed
     python pytaxde.py example --verweise                       the notes (*.md) beside the returns: links and paths
     python pytaxde.py example --anzeigen                       the viewer in the browser
     python pytaxde.py example --alles [--json] [--mit-tests] [--anzeigen]
@@ -249,8 +252,8 @@ year is the previous block copied and corrected; `taxde_test.py` refuses a year 
 a tariff that jumps at a zone border, which is how a mistyped coefficient shows. Another file can
 be used with the environment variable `PYTAXDE_STEUERJAHRE`.
 
-2017 to 2025 are checked against real notices. 2026 is entered from the law but not checked yet,
-its pension cap is still missing (the simulation says so), and its form line numbers are 2025's.
+2017 to 2025 are checked against real notices. 2026 is entered from the law and agrees with GETTSIM (below), but no
+notice has confirmed it yet, and its form line numbers are 2025's.
 
 ## The self-test: all results in one file
 
@@ -277,6 +280,28 @@ the result is unchanged and every figure of the notice is met. `--jahr` checks o
 and leaves the others' blocks as they were; a return that cannot be computed shows its error and does
 not hide the others. Levers and timestamps stay out of the compared part, so an unchanged result is an
 unchanged file.
+
+## A second opinion: GETTSIM
+
+The self-test shows that a result has not changed, a notice comes months after the return. `--gegenrechnung` asks somebody
+else: [GETTSIM](https://github.com/ttsim-dev/gettsim), the tax and transfer simulator German research institutes keep, works the
+same year out with code of its own (`taxde/gegenrechnung.py`). Compared are
+
+- **the rules**: the allowances and caps of `taxde/steuerjahre.yaml`, every year;
+- **the tariff**: income tax and solidarity surcharge for 40,000 amounts, evenly over the range and around every border of
+  a zone, basic tariff and splitting;
+- **the returns**: from the wage over income and insurance to the taxable income and the tax.
+
+Differences that only rounding makes are allowed (a notice rounds every contribution by itself, GETTSIM their sum); any other
+is named, and the exit status is 1. `--alles` runs it too. GETTSIM does not know the single expenses, donations, medical costs,
+§ 35a or Riester: these are taken over, not checked, and so are the halved assessments of § 26a.
+
+It is optional and not part of PyTaxDE: 350 MB, under the AGPL, run as a program of its own in an environment of its own.
+Without it one line says so and everything else works.
+
+    python -m venv <folder>
+    <folder>/Scripts/pip install gettsim                              (bin/ instead of Scripts/ on Linux)
+    set PYTAXDE_GETTSIM=<folder>/Scripts
 
 ## The viewer: every year, every item, every cap
 

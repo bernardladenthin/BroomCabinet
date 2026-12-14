@@ -24,6 +24,8 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
     python pytaxde.py D:\data\Steuer --export                 the household's books as Beancount and XBRL, checked by
                                                           bean-check and Arelle if installed (taxde/export.py);
                                                           --json writes them too
+    python pytaxde.py D:\data\Steuer --gegenrechnung          the tax worked out again by GETTSIM, if installed
+                                                          (taxde/gegenrechnung.py)
     python pytaxde.py D:\data\Steuer --anzeigen               the viewer in the browser, data fresh from the YAML files
     python pytaxde.py D:\data\Steuer --alles [--jahr 2025] [--json] [--mit-tests] [--anzeigen]
                                                           everything before filing: receipts, notes, self-test, books (first
@@ -402,6 +404,48 @@ def _export_ergebnis(jahre, pruefungen, details) -> int:
     return code
 
 
+# ------------------------------------------------------------------ the tax by another program
+def gegenrechnung_zeigen(ordner, yamls, details=True, jahre=()) -> int:
+    """The returns and the rules of all years (or `jahre`) against GETTSIM; 1 if something differs, 0 also without GETTSIM."""
+    from taxde import gegenrechnung as g, gesamt
+    programm = g.python()
+    if programm is None:
+        print(f"  {g.ANLEITUNG}")
+        return 0
+    erklaerungen = []
+    for y in yamls:
+        try:
+            erklaerungen.append((gesamt.schluessel(y, ordner), laden(y), rechne(y)))
+        except Exception as grund:                       # noqa: BLE001 -- the self-test names it as the return's error
+            print(f"  {gesamt.schluessel(y, ordner)}: nicht gegengerechnet, {grund}")
+    try:
+        r = g.gegenrechnen(erklaerungen, programm, jahre)
+    except (g.Fehlgeschlagen, OSError, ValueError, subprocess.TimeoutExpired) as grund:
+        print(f"  FEHLER: GETTSIM hat nicht geantwortet: {grund}")
+        return 1
+    gleich = [j for j, ab in r["jahre"].items() if ab == []]
+    print(f"  GETTSIM {r['version']}: Regeln, Tarif und Solidaritätszuschlag an {r['punkte']} Beträgen verglichen, "
+          f"gleich für {', '.join(map(str, gleich)) or 'kein Jahr'}")
+    code = 0
+    for j, ab in r["jahre"].items():
+        if ab is None:
+            print(f"  {j}: kennt GETTSIM {r['version']} noch nicht")
+        for x in ab or ():
+            code = 1
+            print(f"  ABWEICHUNG  {j}: {x}")
+    for name, zeilen, ab, grund in r["faelle"]:
+        if grund:
+            print(f"  {name}: nicht gegengerechnet ({grund})")
+            continue
+        steuer = zeilen[-1]
+        print(f"  {name}: " + (f"Steuer {fmt(steuer[1])} €, GETTSIM {fmt(steuer[2])} €" if not ab else "ABWEICHUNG  " + "; ".join(ab)))
+        code = code or (1 if ab else 0)
+        if details:
+            for titel, a, b in zeilen:
+                print(f"    {titel:<24}{fmt(a):>14} € {fmt(b):>14} €{fmt(b - a):>10} €")
+    return code
+
+
 # ------------------------------------------------------------------ a folder
 def ordner_modus(a) -> int:
     from taxde import gesamt
@@ -425,6 +469,8 @@ def ordner_modus(a) -> int:
         return alle_verweise(ordner, yamls)
     if a.json:
         return json_schreiben(ordner, yamls if a.jahr else None)
+    if a.gegenrechnung:
+        return gegenrechnung_zeigen(ordner, yamls, jahre=a.jahr or ())
     if a.bericht is not None:
         return export_zeigen(ordner, details=False, berichte=a.bericht)
     if a.export:
@@ -461,8 +507,10 @@ def bibliothek_testen(ordner) -> list:
     folder, so the privacy test also checks the library against these returns. The names that failed."""
     env = {**os.environ, "PYTAXDE_PRIVATE": str(Path(ordner).resolve()), "PYTHONDONTWRITEBYTECODE": "1"}
     fehler = []
+    gettsim = env.pop("PYTAXDE_GETTSIM", None)           # asked by its own test only: every call takes most of a minute
     for t in sorted(HIER.glob("*_test.py")):
-        r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(t)], cwd=HIER, env=env,
+        e = env | {"PYTAXDE_GETTSIM": gettsim} if gettsim and t.name == "gegenrechnung_test.py" else env
+        r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(t)], cwd=HIER, env=e,
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         ausgabe = (r.stdout + r.stderr).splitlines()
         kurz = ", ".join(z for z in ausgabe if z.startswith(("Ran ", "OK", "FAILED")))
@@ -494,6 +542,9 @@ def alles(a, ordner, yamls) -> int:
     schritt("Selbsttest")
     if selbsttest_ordner(ordner, yamls, True):
         fehler.append("Selbsttest")
+    schritt("Gegenrechnung der Steuer mit GETTSIM")
+    if gegenrechnung_zeigen(ordner, yamls, details=False, jahre=a.jahr or ()):
+        fehler.append("Gegenrechnung")
     schritt("Todos")
     from taxde.todos import lesen as todos_lesen
     for y in yamls:
@@ -542,6 +593,9 @@ def main(argv=None):
     ap.add_argument("--bericht", type=int, nargs="*", metavar="JAHR",
                     help="Ordner: die Geschäftsberichte des Haushalts aus dem Export und der Vorlage schreiben (HTML, druckbar), neben "
                          "Steuererklärungen.json; ohne JAHR die Jahre der Vorlage. Mit eigener Vorlage auch bei --export und --alles")
+    ap.add_argument("--gegenrechnung", action="store_true",
+                    help="die Steuer mit GETTSIM nachrechnen, wenn es installiert ist (Umgebungsvariable PYTAXDE_GETTSIM); "
+                         "Exit 1 bei einer Abweichung")
     ap.add_argument("--pruefen", action="store_true",
                     help="Selbsttest: mit Steuererklärungen.json und dem Bescheid vergleichen (Exit 0/1/2)")
     ap.add_argument("--jahr", type=int, nargs="+", help="im Ordner nur diese Jahre (prüfen, übernehmen)")
@@ -581,6 +635,9 @@ def main(argv=None):
     if a.export:
         from taxde.gesamt import finde_gesamt
         return export_zeigen(finde_gesamt(a.pfad))
+    if a.gegenrechnung:
+        from taxde.gesamt import finde_gesamt
+        return gegenrechnung_zeigen(finde_gesamt(a.pfad), [a.pfad], jahre=[int(laden(a.pfad)["jahr"])])
     if a.json:
         from taxde.gesamt import finde_gesamt
         return json_schreiben(finde_gesamt(a.pfad), [a.pfad])
