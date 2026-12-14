@@ -208,6 +208,13 @@ class Sonderfaelle(unittest.TestCase):
                 self.assertEqual([(u["jahr"], u["wertaenderung"], u["einnahmen"], u["ausgaben"], u["offen"]) for u in uebersicht(b)
                                   if u["jahr"] > 2022], [(2023, -200, 0, 0, 0), (2024, -150, 0, 0, 0), (2025, 0, 0, 0, 0)])
 
+    def test_savings_that_begin_below_zero_are_no_debt(self):
+        b = jahre(j2023=(-60, dict(vermoegen=[wert("Bausparen", "bausparen", "2023-12-31", -50), wert("Schuld", "kredit", "2023-12-31", -10)])),
+                  j2024=(150, dict(vermoegen=[wert("Bausparen", "bausparen", "2024-12-31", 150)])))
+        self.assertEqual(befunde(b), [])
+        self.assertEqual({k[:2] for s in b.saetze for k, _ in s.zeilen if k[0] in ("Vermögen", "Schulden")},
+                         {("Vermögen", "Bausparen"), ("Schulden", "Sonstige")})
+
     def test_a_house_paid_in_instalments_by_a_loan_paid_out_in_parts(self):
         kredit = {"bezeichnung": "Bau", "restschuld": D(300), "stand": "2023-11-01", "restschuld_aktuell": D(290), "stand_aktuell": "2023-11-01",
                   "sondertilgungen": [], "ist": [{"datum": "2023-11-01", "zinsen": D(1), "tilgung": D(10)}],

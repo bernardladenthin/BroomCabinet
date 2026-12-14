@@ -119,8 +119,9 @@ def _tag(s) -> date:
 class _Bau:
     """Builds the books year by year. An account of the books belongs to a key: the name of an asset or account, or
     ("kredit", name) -- a loan may be called like the car it paid for."""
-    def __init__(self):
+    def __init__(self, guthaben=()):
         self.b = Buecher()
+        self.guthaben = set(guthaben)            # what is worth something in any year: no debt, even if it begins below zero
         self.zeilen = {}                         # account -> [(date, amount)]
         self.posten = {}                         # key -> account
         self.vergeben = {}                       # account -> the key it belongs to
@@ -240,8 +241,11 @@ class _Bau:
                                                             and _tag(b["datum"]) <= tag), NULL),
                      self.gegen_neu, f"{name}: Bestand zum Jahresanfang", not self.erstes)
 
+    def _wurzel(self, name: str, v: dict) -> tuple:
+        return (SCHULDEN, "Sonstige") if v["betrag"] < 0 and name not in self.guthaben else (AKTIVA, konto_teil(v["typ"]))
+
     def _eroeffnen(self, name: str, v: dict, betrag: D):
-        ko = self.konto((SCHULDEN, "Sonstige") if v["betrag"] < 0 else (AKTIVA, konto_teil(v["typ"])), name)
+        ko = self.konto(self._wurzel(name, v), name)
         if self.erstes:
             betrag = v.get("anfang", betrag)
         self.auf(self.eroeffnung, ko, betrag, self.gegen_neu, f"{name}: {'Anfangsbestand' if self.erstes else 'neu aufgenommen'}",
@@ -306,7 +310,7 @@ class _Bau:
         typ, betrag, tag = v["typ"], v["betrag"], self._tag_im_jahr(v["stand"])
         neu = name not in self.posten            # appears in a later year: on the day it is stated
         if neu:
-            self.konto((SCHULDEN, "Sonstige") if betrag < 0 else (AKTIVA, konto_teil(typ)), name)
+            self.konto(self._wurzel(name, v), name)
             kauf = self._im_jahr(v, "kauf")
             if kauf:                             # at its price, against the bookings that paid for it (art: sparen)
                 self.satz(_tag(kauf["datum"]), f"{name}: gekauft", (self.posten[name], kauf["betrag"]),
@@ -423,7 +427,8 @@ def buecher(daten: dict) -> Buecher:
         je_jahr[jahr] = a["haushalt"]
     if not je_jahr:
         return None
-    bau = _Bau()
+    bau = _Bau(n for h in je_jahr.values() for n, v in _werte(h, {k["bezeichnung"]: k for k in h.get("konten") or []}).items()
+               if v["betrag"] > 0)
     for jahr in sorted(je_jahr):
         bau.jahr(jahr, je_jahr[jahr])
     if not bau.b.saetze:                                     # a plan alone (contracts, estimates) moves nothing
