@@ -35,6 +35,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
+| `taxde/belegquote.py` | `--belegquote`: how much of the money a receipt stands for, and a sample drawn by amount |
 | `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
 | `taxde/inline_xbrl.py` | the figures of that report as Inline XBRL, so that Arelle can check the page itself |
@@ -45,6 +46,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
 | `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `belegquote_test.py` | receipts found by amount, day and word; the sample |
 | `fehlerprobe_test.py` | planted errors, unusual categories, the household's part of the self-test |
 | `gegenrechnung_test.py` | the comparison with GETTSIM, and GETTSIM itself if it is installed |
 | `privacy_test.py` | refuses drive letters, home directories, e-mail addresses, tax numbers, tax IDs and IBANs in this project; given the folder of your real returns, also every word and number of them |
@@ -65,6 +67,7 @@ imports work without it.
     python pytaxde.py <folder> --regelmaessig [--details]      regular receipts and bookings that are missing
     python pytaxde.py example --export                         the household's books as Beancount and XBRL, checked
     python pytaxde.py example --gegenrechnung                  the tax worked out again by GETTSIM, if installed
+    python pytaxde.py example --belegquote 10                  what share of the money has a receipt, and a sample to look at
     python pytaxde.py example --fehlerprobe                    plants errors in memory: which of them do the checks find?
     python pytaxde.py example --verweise                       the notes (*.md) beside the returns: links and paths
     python pytaxde.py example --anzeigen                       the viewer in the browser
@@ -322,6 +325,15 @@ value or an item of a return typed wrong, a wrong figure in the rules of a year 
 
 Errors that change no result are not counted, there is nothing to find. The same data give the same table. It takes some
 minutes and is no part of `--alles`: it tests the checks, not the returns.
+
+## What is evidenced? Receipts and a sample
+
+A bank statement proves that money moved, not what for. `--belegquote` asks as an auditor does (`taxde/belegquote.py`): what
+share of the money has a regular receipt of its own, a receipt that says its amount, a day near it and a rare word of the
+booking, only a known contract, or nothing but the statement -- per year, and for the last one where most of the money without a
+receipt went. For the items and values that name receipts it looks whether the amount stands in them: the parts of a sum, the
+whole of a share. And it draws a sample by amount, where every euro has the same chance, to be looked at by hand; the same year
+gives the same one. Reading hundreds of PDF files takes a minute or two.
 
 ## The viewer: every year, every item, every cap
 

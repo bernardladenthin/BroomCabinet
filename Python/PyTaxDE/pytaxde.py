@@ -26,6 +26,8 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
                                                           --json writes them too
     python pytaxde.py D:\data\Steuer --gegenrechnung          the tax worked out again by GETTSIM, if installed
                                                           (taxde/gegenrechnung.py)
+    python pytaxde.py D:\data\Steuer --belegquote [25]        how much of the money a receipt stands for, and a sample of
+                                                          bookings to look at by hand (taxde/belegquote.py)
     python pytaxde.py D:\data\Steuer --fehlerprobe [1000]     plants errors into a copy in memory and counts which of them
                                                           the checks find (taxde/fehlerprobe.py)
     python pytaxde.py D:\data\Steuer --anzeigen               the viewer in the browser, data fresh from the YAML files
@@ -473,6 +475,54 @@ def gegenrechnung_zeigen(ordner, yamls, details=True, jahre=()) -> int:
     return code
 
 
+# ------------------------------------------------------------------ receipts
+def belegquote_zeigen(ordner, anzahl, jahre=()) -> int:
+    """How many per cent of the money a receipt stands for, what has none, and a sample to check by hand."""
+    from collections import Counter
+    from taxde import belegquote as bq, gesamt
+    daten = gesamt.bauen(ordner)
+    print("  Die Belege werden gelesen, das dauert bei vielen PDF eine Weile.", flush=True)
+    belege = bq.belege_lesen(daten, ordner)
+    je_jahr = {j: x for j, x in bq.buchungen(daten, belege).items() if not jahre or j in jahre}
+    if not je_jahr:
+        print("  kein Haushalt mit Buchungen")
+        return 0
+    print(f"\n  Anteil am bewegten Geld, ohne Umbuchungen ({mehrzahl(len(belege), 'Beleg', 'Belege')} mit Text)\n"
+          f"  {'Jahr':<6}{'bewegt':>14}" + "".join(f"{k:>11}" for k in bq.STUFEN))
+    for j, x in je_jahr.items():
+        q = bq.quote(x)
+        ganz = sum(q.values())
+        print(f"  {j:<6}{fmt(ganz):>14}" + "".join(f"{f'{v / ganz * 100:.1f} %'.replace('.', ','):>11}" for v in q.values()))
+    print("\n  Beleg: ein regelmäßiger Beleg gehört dazu · gefunden: Betrag, Tag und ein seltenes Wort stehen in einem Beleg"
+          "\n  Vertrag: gehört zu einem bekannten Vertrag · Auszug: nur der Kontoauszug")
+    jahr, liste = max(je_jahr.items())
+    ohne = Counter()
+    for b, stufe, _ in liste:
+        if stufe in ("Vertrag", "Auszug"):
+            ohne[b["kategorie"] or "ohne Kategorie", "Einnahme" if b["betrag"] > 0 else "Ausgabe"] += abs(b["betrag"])
+    print(f"\n  {jahr} am meisten Geld ohne Beleg:")
+    for (k, art), v in ohne.most_common(8):
+        print(f"    {fmt(v):>12} €  {k} ({art})")
+    print("\n  Posten und Werte, die einen Beleg nennen:")
+    posten = {}
+    for x in bq.im_beleg(daten, belege):
+        posten.setdefault(daten["erklaerungen"][x[0]]["anzeige"]["jahr"], []).append(x)
+    print(f"  {'Jahr':<6}{'Betrag steht drin':>19}{'steht nicht drin':>18}{'nur ein Bild':>14}{'nur Kontoauszug':>17}")
+    for j, x in sorted(posten.items()):
+        if j in je_jahr:
+            n = Counter(wie for *_, wie, _ in x)
+            print(f"  {j:<6}{n['drin']:>19}{n['nicht']:>18}{n['bild']:>14}{n['auszug']:>17}")
+    for _, name, betrag, wie, namen in posten.get(jahr, []):
+        if wie == "nicht":
+            print(f"    {jahr} nicht gefunden: {fmt(betrag)} €  {name[:60]}: {Path(namen[0]).name}" + (f" und {len(namen) - 1} weitere" if len(namen) > 1 else ""))
+    probe = bq.stichprobe(liste, anzahl or bq.ANZAHL, jahr)
+    print(f"\n  Stichprobe {jahr}, nach Geld gezogen: {mehrzahl(len(probe), 'Buchung', 'Buchungen')} von {len(liste)}, "
+          f"zusammen {sum(abs(b['betrag']) for b, _, _ in probe) / sum(abs(b['betrag']) for b, _, _ in liste) * 100:.0f} % des Geldes. Von Hand ansehen:")
+    for b, stufe, wo in probe:
+        print(f"    [ ] {b['datum'][8:]}.{b['datum'][5:7]}. {fmt(b['betrag']):>11} €  {b['text'][:44]:<44}  {stufe}: {Path(wo).name if stufe != 'Vertrag' else wo}")
+    return 0
+
+
 # ------------------------------------------------------------------ the checks themselves
 def fehlerprobe_zeigen(ordner, yamls, anzahl) -> int:
     from taxde import fehlerprobe, gegenrechnung, gesamt
@@ -527,6 +577,8 @@ def ordner_modus(a) -> int:
         return json_schreiben(ordner, yamls if a.jahr else None)
     if a.gegenrechnung:
         return gegenrechnung_zeigen(ordner, yamls, jahre=a.jahr or ())
+    if a.belegquote is not None:
+        return belegquote_zeigen(ordner, a.belegquote, a.jahr or ())
     if a.fehlerprobe is not None:
         return fehlerprobe_zeigen(ordner, yamls, a.fehlerprobe)
     if a.bericht is not None:
@@ -654,6 +706,9 @@ def main(argv=None):
     ap.add_argument("--gegenrechnung", action="store_true",
                     help="die Steuer mit GETTSIM nachrechnen, wenn es installiert ist (Umgebungsvariable PYTAXDE_GETTSIM); "
                          "Exit 1 bei einer Abweichung")
+    ap.add_argument("--belegquote", type=int, nargs="?", const=0, metavar="ANZAHL",
+                    help="Ordner: welcher Anteil des Geldes durch Belege gedeckt ist, und eine Stichprobe von so vielen Buchungen "
+                         "(Standard 25) zum Ansehen; mit --jahr nur diese")
     ap.add_argument("--fehlerprobe", type=int, nargs="?", const=0, metavar="ANZAHL",
                     help="Ordner: so viele Fehler (Standard 1000) einzeln in eine Kopie im Speicher einbauen und zählen, welche "
                          "die Prüfungen finden")
