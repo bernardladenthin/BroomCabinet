@@ -33,6 +33,7 @@ class Simulation:
     hebel: list = field(default_factory=list)        # texts
     fehlt: list = field(default_factory=list)
     abgleich: list = field(default_factory=list)     # (figure, per notice, simulated)
+    bescheid: dict = field(default_factory=dict)     # every figure a notice may state, as simulated
     eigen: dict = field(default_factory=dict)        # own Sonderausgaben etc. before halving with a spouse (§ 26a)
 
 
@@ -106,6 +107,16 @@ BESCHEID_FELDER = {
     "erstattung_einkommensteuer": ("s", "erstattung_einkommensteuer"),  # the income tax column alone
     "erstattung": ("s", "erstattung"),                                 # all columns: income tax, Soli, church tax
 }
+
+
+def bescheid_werte(simuliert: dict, erklaert: dict) -> dict:
+    """What a notice would state, by the keys of BESCHEID_FELDER; expenses in whole euros, rounded up (1,267.64 -> 1,268)."""
+    out = {k: simuliert[n] if quelle == "s" else euro_auf(erklaert[n]) for k, (quelle, n) in BESCHEID_FELDER.items()
+           if n in (simuliert if quelle == "s" else erklaert)}
+    if "festgesetzt" in simuliert:                # without children, church tax or capital income these follow from the others
+        out.setdefault("bemessungsgrundlage_soli", simuliert["festgesetzt"])
+        out.setdefault("erstattung_einkommensteuer", simuliert["lohnsteuer"] - simuliert["festgesetzt"])
+    return out
 
 
 def euro_rund(x):
@@ -507,11 +518,10 @@ def simuliere(daten: dict, e, r, ehegatte=None) -> Simulation:
         if schl not in BESCHEID_FELDER and schl not in ("datum", "belege", "notiz"):
             e.hinweise.append(f"bescheid: unbekannter Schlüssel {schl!r}, wird nicht verglichen "
                               f"(erlaubt: {', '.join(BESCHEID_FELDER)})")
-    for schl, (quelle, wert) in BESCHEID_FELDER.items():
-        werte = s.werte if quelle == "s" else w
-        if schl in b and wert in werte:
-            # expenses of the return appear in the notice in whole euros, rounded up (1,267.64 -> 1,268)
-            s.abgleich.append((schl.replace("_", " "), dec(b[schl]), werte[wert] if quelle == "s" else euro_auf(werte[wert])))
+    s.bescheid = bescheid_werte(s.werte, w)
+    for schl in BESCHEID_FELDER:
+        if schl in b and schl in s.bescheid:
+            s.abgleich.append((schl.replace("_", " "), dec(b[schl]), s.bescheid[schl]))
         elif schl in b and not s.fehlt:
             # stated but not computed for this return (no children, no church tax, ...): said, not silently skipped
             e.hinweise.append(f"bescheid: {schl} wird für diese Erklärung nicht berechnet und nicht verglichen")

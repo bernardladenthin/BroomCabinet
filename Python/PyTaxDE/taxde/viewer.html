@@ -30,7 +30,7 @@ nav { display: flex; flex-wrap: wrap; gap: 8px; }
 nav button, .knopf { font: 500 14px/1 var(--text); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
   border-radius: 6px; padding: 10px 14px; min-height: 44px; cursor: pointer; }
 #p-ueberblick > section + section { margin-top: 18px; }
-a.knopf { display: inline-flex; box-sizing: border-box; align-items: center; text-decoration: none; }
+a.knopf { display: inline-flex; box-sizing: border-box; margin: 0 4px 8px 0; align-items: center; text-decoration: none; }
 nav button[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .panel[hidden] { display: none; }
 section h2 { font: 600 13px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
@@ -477,6 +477,10 @@ function render() {
   if (berichte.length) {
     h += `<section><h2>Geschäftsberichte</h2><p class="lede">Der Haushalt als Jahresbericht: Bilanz, Einnahmen und Ausgaben, Ausblick. Zum Lesen und Drucken.</p><p>` +
       berichte.map(([j, href]) => `<a class="knopf" href="${esc(href)}" target="_blank" rel="noopener">Geschäftsbericht ${esc(j)}</a>`).join(" ") + `</p></section>`;
+  }
+  const seiten = Object.entries(D.seiten || {});                // set by whoever publishes the page: a name and its address
+  if (seiten.length) {
+    h += `<section><h2>Mehr</h2><p>` + seiten.map(([n, href]) => `<a class="knopf" href="${esc(href)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(" ") + `</p></section>`;
   }
   h += `<section><h2>Todos</h2><p class="lede">Aus <code>todos:</code> aller Jahre, dazu jeder offene Posten. Offen nach Frist; ` +
     `„bald“ heißt: fällig in den nächsten ${baldTage} Tagen.</p>` +

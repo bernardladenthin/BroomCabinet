@@ -24,6 +24,16 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
     python pytaxde.py D:\data\Steuer --export                 the household's books as Beancount and XBRL, checked by
                                                           bean-check and Arelle if installed (taxde/export.py);
                                                           --json writes them too
+    python pytaxde.py D:\data\Steuer --gegenrechnung          the tax worked out again by GETTSIM, if installed
+                                                          (taxde/gegenrechnung.py)
+    python pytaxde.py D:\data\Steuer --amtlich [a.pdf]        the tax office's own calculation, read from the PDF files ELSTER
+                                                          gives, against the return line by line (taxde/amtlich.py)
+    python pytaxde.py D:\data\Steuer --z3                     the books and returns as a tax auditor takes data over:
+                                                          tables with index.xml (taxde/export_z3.py)
+    python pytaxde.py D:\data\Steuer --belegquote [25]        how much of the money a receipt stands for, and a sample of
+                                                          bookings to look at by hand (taxde/belegquote.py)
+    python pytaxde.py D:\data\Steuer --fehlerprobe [1000]     plants errors into a copy in memory and counts which of them
+                                                          the checks find (taxde/fehlerprobe.py)
     python pytaxde.py D:\data\Steuer --anzeigen               the viewer in the browser, data fresh from the YAML files
     python pytaxde.py D:\data\Steuer --alles [--jahr 2025] [--json] [--mit-tests] [--anzeigen]
                                                           everything before filing: receipts, notes, self-test, books (first
@@ -49,7 +59,7 @@ from pathlib import Path
 
 from taxde.ergebnis import als_json, lesen, text, unterschiede
 from taxde.posten import fmt, tag
-from taxde.rechner import belege, belege_pruefen, dateinamen_in_kommentaren, laden, rechne
+from taxde.rechner import belege, belege_basis, belege_pruefen, dateinamen_in_kommentaren, laden, rechne
 
 
 def bescheid_betrag(name: str, x) -> str:
@@ -346,16 +356,23 @@ def export_schreiben(daten, ordner) -> None:
         print(f"Buchführung nicht exportiert: {grund}")
 
 
-def berichte_schreiben(ordner, export_ordner, pruefungen, jahre=()) -> int:
-    """The annual reports beside Steuererklärungen.json, from the two export files; without `jahre` those the template asks for."""
-    from taxde import gesamt, geschaeftsbericht
+def berichte_schreiben(ordner, export_ordner, texte, pruefungen, jahre=()) -> int:
+    """The annual reports beside Steuererklärungen.json, from the two export files, and Arelle's word on them; without `jahre`
+    those the template asks for."""
+    from taxde import export, gesamt, geschaeftsbericht
     try:
-        for datei in geschaeftsbericht.schreiben(export_ordner, gesamt.datei(ordner).parent, jahre, pruefungen):
-            print(f"  {datei}")
+        dateien = geschaeftsbericht.schreiben(export_ordner, gesamt.datei(ordner).parent, jahre, pruefungen)
     except ValueError as grund:
         print(f"  FEHLER: Geschäftsbericht nicht geschrieben: {grund}")
         return 1
-    return 0
+    for datei in dateien:
+        print(f"  {datei}")
+    befunde = export.berichte_pruefen(dateien, texte) if dateien else None
+    if befunde is not None:
+        print(f"  Arelle: {'Die Zahlen in den Berichten (Inline XBRL) gehen auf' if not befunde else 'FEHLER'}")
+        for z in befunde[:20]:
+            print(f"    {z[:300]}")
+    return int(bool(befunde))
 
 
 def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
@@ -363,7 +380,8 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
     of the years in `berichte`, without it (None) those of the folder's own template, if it has one. 1 if something fails."""
     import tempfile
     from taxde import export, gesamt, geschaeftsbericht
-    e, grund, ist_fehler = _buecher(gesamt.bauen(ordner))
+    daten = gesamt.bauen(ordner)
+    e, grund, ist_fehler = _buecher(daten)
     if e is None:
         print(f"  {'FEHLER: ' if ist_fehler else 'nicht möglich: '}{grund}")
         return 1 if ist_fehler else 0
@@ -374,10 +392,57 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
         ziel = export.schreiben(texte, Path(t))
         pruefungen = [("PyTaxDE", "Kontostände und Reinvermögen", fehler), *export.pruefen(ziel)]
         code = _export_ergebnis(jahre, pruefungen, details)
+        auffaellige_zeigen(daten, details)
         if berichte is not None or geschaeftsbericht.eigene_vorlage(gesamt.datei(ordner).parent):
             print("\n  Geschäftsberichte:")
-            code = berichte_schreiben(ordner, ziel, pruefungen, berichte or ()) or code
+            code = berichte_schreiben(ordner, ziel, texte, pruefungen, berichte or ()) or code
     return code
+
+
+def z3_zeigen(ordner, jahre=()) -> int:
+    """Writes the books and the returns the way a tax auditor takes data over, reads them back and checks them."""
+    import shutil
+    from taxde import export, export_z3 as z3, gesamt
+    from taxde.buchfuehrung import NichtMoeglich, buecher
+    daten = gesamt.bauen(ordner)
+    try:
+        b = buecher(daten)
+    except NichtMoeglich as grund:
+        print(f"  nicht möglich: {grund}")
+        return 1
+    texte = z3.texte(daten, b, jahre) if b else {}
+    if not texte:
+        print("  kein Haushalt mit Buchungen" + (f" für {', '.join(map(str, jahre))}" if jahre else ""))
+        return 0
+    daneben = gesamt.datei(ordner).parent
+    ziel = export.schreiben(texte, daneben / export.ORDNER / z3.ORDNER)
+    t = z3.lesen(ziel)
+    print(f"{ziel}: index.xml, {', '.join(f'{n}.csv ({len(z)} Zeilen)' for n, z in t.items())}")
+    if (daneben / z3.DTD).is_file():
+        shutil.copyfile(daneben / z3.DTD, ziel / z3.DTD)
+    else:
+        print(f"  Es fehlt noch {z3.DTD} (Beschreibungsstandard der Finanzverwaltung): einmal nach {daneben} legen, dann kommt sie mit.")
+    befunde = z3.pruefen(t)
+    print("  zurückgelesen, Buchungssätze, Konten und Salden: " + ("in Ordnung" if not befunde else mehrzahl(len(befunde), "Fehler")))
+    for x in befunde[:20]:
+        print(f"    {x}")
+    return int(bool(befunde))
+
+
+def auffaellige_zeigen(daten, details) -> None:
+    """Bookings sorted differently from the payee's others; without `details` only the newest year's, a hint only."""
+    from taxde.auffaellig import auffaellige, kategorie
+    liste = auffaellige(daten)
+    if not liste:
+        return
+    letztes = max(a.buchung["datum"][:4] for a in liste)
+    zeigen = liste if details else [a for a in liste if a.buchung["datum"][:4] == letztes]
+    print(f"\n  Hinweis: {mehrzahl(len(liste), 'Buchung', 'Buchungen')} anders einsortiert als die übrigen desselben Empfängers"
+          + ("" if len(zeigen) == len(liste) else f", davon {letztes}: {len(zeigen)} (alle: --export)"))
+    for a in zeigen:
+        b = a.buchung
+        print(f"    {b['datum'][8:]}.{b['datum'][5:7]}.{b['datum'][:4]} {fmt(b['betrag'])} € {b['text'][:50]}: {kategorie(b)}, "
+              f"sonst {a.ueblich} ({a.anzahl} von {a.von})")
 
 
 def _export_ergebnis(jahre, pruefungen, details) -> int:
@@ -400,6 +465,186 @@ def _export_ergebnis(jahre, pruefungen, details) -> int:
         if details and u["offen_teile"]:
             print(f"        offen: {', '.join(f'{k} {fmt(v)}' for k, v in u['offen_teile'].items())}")
     return code
+
+
+# ------------------------------------------------------------------ the tax by another program
+def gegenrechnung_zeigen(ordner, yamls, details=True, jahre=()) -> int:
+    """The returns and the rules of all years (or `jahre`) against GETTSIM; 1 if something differs, 0 also without GETTSIM."""
+    from taxde import gegenrechnung as g, gesamt
+    programm = g.python()
+    if programm is None:
+        print(f"  {g.ANLEITUNG}")
+        return 0
+    erklaerungen = []
+    for y in yamls:
+        try:
+            erklaerungen.append((gesamt.schluessel(y, ordner), laden(y), rechne(y)))
+        except Exception as grund:                       # noqa: BLE001 -- the self-test names it as the return's error
+            print(f"  {gesamt.schluessel(y, ordner)}: nicht gegengerechnet, {grund}")
+    try:
+        r = g.gegenrechnen(erklaerungen, programm, jahre)
+    except (g.Fehlgeschlagen, OSError, ValueError, subprocess.TimeoutExpired) as grund:
+        print(f"  FEHLER: GETTSIM hat nicht geantwortet: {grund}")
+        return 1
+    gleich = [j for j, ab in r["jahre"].items() if ab == []]
+    print(f"  GETTSIM {r['version']}: Regeln, Tarif und Solidaritätszuschlag an {r['punkte']} Beträgen verglichen, "
+          f"gleich für {', '.join(map(str, gleich)) or 'kein Jahr'}")
+    code = 0
+    for j, ab in r["jahre"].items():
+        if ab is None:
+            print(f"  {j}: kennt GETTSIM {r['version']} noch nicht")
+        for x in ab or ():
+            code = 1
+            print(f"  ABWEICHUNG  {j}: {x}")
+    for name, zeilen, ab, grund in r["faelle"]:
+        if grund:
+            print(f"  {name}: nicht gegengerechnet ({grund})")
+            continue
+        steuer = zeilen[-1]
+        print(f"  {name}: " + (f"Steuer {fmt(steuer[1])} €, GETTSIM {fmt(steuer[2])} €" if not ab else "ABWEICHUNG  " + "; ".join(ab)))
+        code = code or (1 if ab else 0)
+        if details:
+            for titel, a, b in zeilen:
+                print(f"    {titel:<24}{fmt(a):>14} € {fmt(b):>14} €{fmt(b - a):>10} €")
+    return code
+
+
+# ------------------------------------------------------------------ receipts
+def amtlich_zeigen(yamls, dateien=(), details=True) -> int:
+    """The tax office's own calculations (PDF files from ELSTER) against the returns; 1 if a line differs.
+
+    Without `dateien` those named under `bescheid: belege:`. A calculation from before the notice may differ where the
+    notice of the same year does not: rules change in between."""
+    from taxde import amtlich
+    from taxde.kontoauszug import pdf_text
+    code, je_jahr = 0, {}
+
+    def lies(p):
+        try:
+            return amtlich.lesen(pdf_text(p))
+        except Exception as grund:                           # a broken or protected file, or pypdf is missing
+            print(f"  {p.name}: nicht lesbar: {grund}")
+            return None
+
+    gewollt = [(Path(d), lies(Path(d))) for d in dateien]
+    for p, a in gewollt:
+        if a is None:
+            print(f"  {p.name}: keine Berechnung oder Bescheiddaten von ELSTER mit Text")
+            code = 1
+        elif a.jahr not in {int(laden(y)["jahr"]) for y in yamls}:
+            print(f"  {p.name}: für {a.jahr} gibt es hier keine Erklärung")
+            code = 1
+    for y in yamls:
+        daten = laden(y)
+        jahr = int(daten["jahr"])
+        docs = [(p, a) for p, a in gewollt if a and a.jahr == jahr] if dateien else \
+               [(p, a) for p in amtlich.dokumente(daten, belege_basis(y, daten)) if (a := lies(p))]
+        if not docs:
+            continue
+        s = rechne(y).simulation
+        abgetippt = {k: D(str(v)) for k, v in (daten.get("bescheid") or {}).items() if k not in ("datum", "belege", "notiz")}
+        mit_bescheid = any(a.jahr == jahr and a.art != amtlich.BERECHNUNG for _, a in docs)
+        for p, a in docs:
+            if a.jahr != jahr:
+                print(f"  {jahr} {p.name}: gehört zu {a.jahr}, steht aber in der Erklärung {jahr}")
+                code = 1
+                continue
+            zeilen = amtlich.vergleichen(a, s.bescheid, abgetippt)
+            je_jahr[jahr] = max(je_jahr.get(jahr, 0), len(zeilen))
+            ab = [(k, v, g) for k, v, g, _ in zeilen if g is not None and g != v]
+            tipp = [(k, v, t) for k, v, _, t in zeilen if t is not None and t != v]
+            ohne = [k for k, _, g, _ in zeilen if g is None]
+            alt = a.art == amtlich.BERECHNUNG and mit_bescheid
+            code |= int(bool(ab or tipp) and not alt)
+            if details or ab or tipp or ohne:
+                print(f"  {jahr} {a.art + ':':<28} {len(zeilen) - len(ab) - len(ohne)} von {len(zeilen)} Zeilen gleich"
+                      + (f", {len(ohne)} hier nicht gerechnet ({', '.join(ohne)})" if ohne else "")
+                      + ("; der Bescheid ist jünger und gilt" if alt and ab else ""))
+            for k, v, g in ab:
+                print(f"      {k.replace('_', ' '):<44} amtlich {fmt(v):>12} €   hier {fmt(g):>12} €")
+            for k, v, t in tipp if not alt else ():
+                print(f"      {k.replace('_', ' '):<44} amtlich {fmt(v):>12} €   unter bescheid: abgetippt {fmt(t):>12} €")
+    if not je_jahr and not code:
+        print("  keine amtliche Berechnung dabei (PDF von ELSTER, unter bescheid: belege: genannt)")
+    elif not details and not code:
+        print(f"  {mehrzahl(len(je_jahr), 'Jahr')} ({min(je_jahr)} bis {max(je_jahr)}), jede gelesene Zeile gleich")
+    return code
+
+
+def belegquote_zeigen(ordner, anzahl, jahre=()) -> int:
+    """How many per cent of the money a receipt stands for, what has none, and a sample to check by hand."""
+    from collections import Counter
+    from taxde import belegquote as bq, gesamt
+    daten = gesamt.bauen(ordner)
+    print("  Die Belege werden gelesen, das dauert bei vielen PDF eine Weile.", flush=True)
+    belege = bq.belege_lesen(daten, ordner)
+    je_jahr = {j: x for j, x in bq.buchungen(daten, belege).items() if not jahre or j in jahre}
+    if not je_jahr:
+        print("  kein Haushalt mit Buchungen")
+        return 0
+    print(f"\n  Anteil am bewegten Geld, ohne Umbuchungen ({mehrzahl(len(belege), 'Beleg', 'Belege')} mit Text)\n"
+          f"  {'Jahr':<6}{'bewegt':>14}" + "".join(f"{k:>11}" for k in bq.STUFEN))
+    for j, x in je_jahr.items():
+        q = bq.quote(x)
+        ganz = sum(q.values())
+        print(f"  {j:<6}{fmt(ganz):>14}" + "".join(f"{f'{v / ganz * 100:.1f} %'.replace('.', ','):>11}" for v in q.values()))
+    print("\n  Beleg: ein regelmäßiger Beleg gehört dazu · gefunden: Betrag, Tag und ein seltenes Wort stehen in einem Beleg"
+          "\n  Vertrag: gehört zu einem bekannten Vertrag · Auszug: nur der Kontoauszug")
+    jahr, liste = max(je_jahr.items())
+    ohne = Counter()
+    for b, stufe, _ in liste:
+        if stufe in ("Vertrag", "Auszug"):
+            ohne[b["kategorie"] or "ohne Kategorie", "Einnahme" if b["betrag"] > 0 else "Ausgabe"] += abs(b["betrag"])
+    print(f"\n  {jahr} am meisten Geld ohne Beleg:")
+    for (k, art), v in ohne.most_common(8):
+        print(f"    {fmt(v):>12} €  {k} ({art})")
+    print("\n  Posten und Werte, die einen Beleg nennen:")
+    posten = {}
+    for x in bq.im_beleg(daten, belege):
+        posten.setdefault(daten["erklaerungen"][x[0]]["anzeige"]["jahr"], []).append(x)
+    print(f"  {'Jahr':<6}{'Betrag steht drin':>19}{'steht nicht drin':>18}{'nur ein Bild':>14}{'nur Kontoauszug':>17}")
+    for j, x in sorted(posten.items()):
+        if j in je_jahr:
+            n = Counter(wie for *_, wie, _ in x)
+            print(f"  {j:<6}{n['drin']:>19}{n['nicht']:>18}{n['bild']:>14}{n['auszug']:>17}")
+    for _, name, betrag, wie, namen in posten.get(jahr, []):
+        if wie == "nicht":
+            print(f"    {jahr} nicht gefunden: {fmt(betrag)} €  {name[:60]}: {Path(namen[0]).name}" + (f" und {len(namen) - 1} weitere" if len(namen) > 1 else ""))
+    probe = bq.stichprobe(liste, anzahl or bq.ANZAHL, jahr)
+    print(f"\n  Stichprobe {jahr}, nach Geld gezogen: {mehrzahl(len(probe), 'Buchung', 'Buchungen')} von {len(liste)}, "
+          f"zusammen {sum(abs(b['betrag']) for b, _, _ in probe) / sum(abs(b['betrag']) for b, _, _ in liste) * 100:.0f} % des Geldes. Von Hand ansehen:")
+    for b, stufe, wo in probe:
+        print(f"    [ ] {b['datum'][8:]}.{b['datum'][5:7]}. {fmt(b['betrag']):>11} €  {b['text'][:44]:<44}  {stufe}: {Path(wo).name if stufe != 'Vertrag' else wo}")
+    return 0
+
+
+# ------------------------------------------------------------------ the checks themselves
+def fehlerprobe_zeigen(ordner, yamls, anzahl) -> int:
+    from taxde import fehlerprobe, gegenrechnung, gesamt
+    daten = gesamt.bauen(ordner)
+    print(f"  {anzahl or fehlerprobe.ANZAHL} Fehler werden einzeln in eine Kopie im Speicher eingebaut. An den Dateien ändert sich nichts.")
+    zeilen = fehlerprobe.proben(daten, [(laden(y), y) for y in yamls], anzahl or fehlerprobe.ANZAHL, programm=gegenrechnung.python())
+    if not zeilen:
+        print("  nichts zu prüfen: kein Haushalt mit Buchungen und keine vollständige Steuererklärung")
+        return 0
+    kopf = ("eingebaut", "sofort", "Hinweis", "Selbsttest", "nicht")
+    print(f"\n  {'Fehler':<58}" + "".join(f"{k:>11}" for k in kopf))
+    summe, bereich = [0] * 5, None
+    for b, name, z in zeilen:
+        if b != bereich:
+            print(f"  {b}")
+            bereich = b
+        werte = [sum(z.values()), *z.values()]
+        summe = [x + y for x, y in zip(summe, werte)]
+        print(f"    {name:<56}" + "".join(f"{x or '-':>11}" for x in werte))
+    print(f"  {'zusammen':<58}" + "".join(f"{x:>11}" for x in summe))
+    if summe[0]:
+        print(f"  {'':<58}{'':>11}" + "".join(f"{f'{x / summe[0] * 100:.1f} %'.replace('.', ','):>11}" for x in summe[1:]))
+    print("\n  sofort: ein Lauf schlägt fehl, auch wenn der Fehler von Anfang an drin war (Kontostände, Bescheid, GETTSIM)"
+          "\n  Hinweis: der Lauf nennt die Buchung als ungewöhnlich, schlägt aber nicht fehl"
+          "\n  Selbsttest: fällt nur auf, wenn der Fehler nach dem letzten --json dazukam"
+          "\n  nicht: blinder Fleck")
+    return 0
 
 
 # ------------------------------------------------------------------ a folder
@@ -425,6 +670,16 @@ def ordner_modus(a) -> int:
         return alle_verweise(ordner, yamls)
     if a.json:
         return json_schreiben(ordner, yamls if a.jahr else None)
+    if a.gegenrechnung:
+        return gegenrechnung_zeigen(ordner, yamls, jahre=a.jahr or ())
+    if a.amtlich is not None:
+        return amtlich_zeigen(yamls, a.amtlich)
+    if a.z3:
+        return z3_zeigen(ordner, a.jahr or ())
+    if a.belegquote is not None:
+        return belegquote_zeigen(ordner, a.belegquote, a.jahr or ())
+    if a.fehlerprobe is not None:
+        return fehlerprobe_zeigen(ordner, yamls, a.fehlerprobe)
     if a.bericht is not None:
         return export_zeigen(ordner, details=False, berichte=a.bericht)
     if a.export:
@@ -461,8 +716,10 @@ def bibliothek_testen(ordner) -> list:
     folder, so the privacy test also checks the library against these returns. The names that failed."""
     env = {**os.environ, "PYTAXDE_PRIVATE": str(Path(ordner).resolve()), "PYTHONDONTWRITEBYTECODE": "1"}
     fehler = []
+    gettsim = env.pop("PYTAXDE_GETTSIM", None)           # asked by its own test only: every call takes most of a minute
     for t in sorted(HIER.glob("*_test.py")):
-        r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(t)], cwd=HIER, env=env,
+        e = env | {"PYTAXDE_GETTSIM": gettsim} if gettsim and t.name == "gegenrechnung_test.py" else env
+        r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(t)], cwd=HIER, env=e,
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         ausgabe = (r.stdout + r.stderr).splitlines()
         kurz = ", ".join(z for z in ausgabe if z.startswith(("Ran ", "OK", "FAILED")))
@@ -494,6 +751,12 @@ def alles(a, ordner, yamls) -> int:
     schritt("Selbsttest")
     if selbsttest_ordner(ordner, yamls, True):
         fehler.append("Selbsttest")
+    schritt("Gegenrechnung der Steuer mit GETTSIM")
+    if gegenrechnung_zeigen(ordner, yamls, details=False, jahre=a.jahr or ()):
+        fehler.append("Gegenrechnung")
+    schritt("Amtliche Berechnungen (ELSTER, Bescheid)")
+    if amtlich_zeigen(yamls, details=False):
+        fehler.append("Amtliche Berechnungen")
     schritt("Todos")
     from taxde.todos import lesen as todos_lesen
     for y in yamls:
@@ -542,6 +805,21 @@ def main(argv=None):
     ap.add_argument("--bericht", type=int, nargs="*", metavar="JAHR",
                     help="Ordner: die Geschäftsberichte des Haushalts aus dem Export und der Vorlage schreiben (HTML, druckbar), neben "
                          "Steuererklärungen.json; ohne JAHR die Jahre der Vorlage. Mit eigener Vorlage auch bei --export und --alles")
+    ap.add_argument("--gegenrechnung", action="store_true",
+                    help="die Steuer mit GETTSIM nachrechnen, wenn es installiert ist (Umgebungsvariable PYTAXDE_GETTSIM); "
+                         "Exit 1 bei einer Abweichung")
+    ap.add_argument("--amtlich", nargs="*", metavar="PDF",
+                    help="die amtliche Berechnung aus den PDF-Dateien von ELSTER Zeile für Zeile mit der eigenen vergleichen "
+                         "(Standard: die unter bescheid: belege: genannten; oder eine Datei, etwa die Steuerberechnung vor dem Absenden)")
+    ap.add_argument("--z3", action="store_true",
+                    help="Ordner: Buchführung und Steuererklärungen als Tabellen mit index.xml für die Betriebsprüfung schreiben "
+                         "(Export/Z3), zurücklesen und prüfen; mit --jahr nur diese")
+    ap.add_argument("--belegquote", type=int, nargs="?", const=0, metavar="ANZAHL",
+                    help="Ordner: welcher Anteil des Geldes durch Belege gedeckt ist, und eine Stichprobe von so vielen Buchungen "
+                         "(Standard 25) zum Ansehen; mit --jahr nur diese")
+    ap.add_argument("--fehlerprobe", type=int, nargs="?", const=0, metavar="ANZAHL",
+                    help="Ordner: so viele Fehler (Standard 1000) einzeln in eine Kopie im Speicher einbauen und zählen, welche "
+                         "die Prüfungen finden")
     ap.add_argument("--pruefen", action="store_true",
                     help="Selbsttest: mit Steuererklärungen.json und dem Bescheid vergleichen (Exit 0/1/2)")
     ap.add_argument("--jahr", type=int, nargs="+", help="im Ordner nur diese Jahre (prüfen, übernehmen)")
@@ -581,6 +859,9 @@ def main(argv=None):
     if a.export:
         from taxde.gesamt import finde_gesamt
         return export_zeigen(finde_gesamt(a.pfad))
+    if a.gegenrechnung:
+        from taxde.gesamt import finde_gesamt
+        return gegenrechnung_zeigen(finde_gesamt(a.pfad), [a.pfad], jahre=[int(laden(a.pfad)["jahr"])])
     if a.json:
         from taxde.gesamt import finde_gesamt
         return json_schreiben(finde_gesamt(a.pfad), [a.pfad])

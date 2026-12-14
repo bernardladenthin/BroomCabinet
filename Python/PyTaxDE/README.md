@@ -34,7 +34,13 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
+| `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
+| `taxde/amtlich.py` | `--amtlich`: the tax office's calculation, read from ELSTER's PDF files, against the return |
+| `taxde/export_z3.py` | `--z3`: the books and returns as tables with `index.xml`, as a tax auditor takes them over |
+| `taxde/belegquote.py` | `--belegquote`: how much of the money a receipt stands for, and a sample drawn by amount |
+| `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
+| `taxde/inline_xbrl.py` | the figures of that report as Inline XBRL, so that Arelle can check the page itself |
 | `taxde/export.py`, `export_beancount.py`, `export_xbrl.py` | `--export`: these books as Beancount and XBRL, and the programs that check them |
 | `taxde/verweise.py` | `--verweise`: every link and every path of the Markdown note beside a return exists |
 | `example/` | three **fictitious** returns with randomly drawn amounts, and their accepted result `Steuererklärungen.json` |
@@ -42,6 +48,11 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
 | `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `amtlich_test.py` | ELSTER's documents in invented texts, line by line |
+| `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
+| `belegquote_test.py` | receipts found by amount, day and word; the sample |
+| `fehlerprobe_test.py` | planted errors, unusual categories, the household's part of the self-test |
+| `gegenrechnung_test.py` | the comparison with GETTSIM, and GETTSIM itself if it is installed |
 | `privacy_test.py` | refuses drive letters, home directories, e-mail addresses, tax numbers, tax IDs and IBANs in this project; given the folder of your real returns, also every word and number of them |
 
 Needs PyYAML (`requirements.txt`); everything else is the standard library. `--help` and the tests'
@@ -59,6 +70,9 @@ imports work without it.
     python pytaxde.py example --json [--jahr 2025]             write Steuererklärungen.json, or only those years' blocks
     python pytaxde.py <folder> --regelmaessig [--details]      regular receipts and bookings that are missing
     python pytaxde.py example --export                         the household's books as Beancount and XBRL, checked
+    python pytaxde.py example --gegenrechnung                  the tax worked out again by GETTSIM, if installed
+    python pytaxde.py example --belegquote 10                  what share of the money has a receipt, and a sample to look at
+    python pytaxde.py example --fehlerprobe                    plants errors in memory: which of them do the checks find?
     python pytaxde.py example --verweise                       the notes (*.md) beside the returns: links and paths
     python pytaxde.py example --anzeigen                       the viewer in the browser
     python pytaxde.py example --alles [--json] [--mit-tests] [--anzeigen]
@@ -230,6 +244,13 @@ ELSTER shows with it) into a `bescheid:` block — up to 24 of them, from `brutt
 Each one is compared on every run, so a mistake shows at the step where it happens, not only in
 the refund.
 
+`--amtlich` does it without copying: ELSTER hands the tax office's own calculation out as a PDF with text, before sending
+("Steuerberechnung") and with the notice ("Bescheiddaten", "Berechnung des Finanzamts", "Vergleich"). Name these files under
+`bescheid: belege:`, and some 15 to 35 lines of each are read and compared with the simulation and with what was typed in;
+`--alles` does so too. Before filing, hand it the file itself: `--amtlich Steuerberechnung.pdf`. That is the tax
+administration's program as the judge, without a registration: the program itself (ERiC) and the format of the returns
+are given to registered makers of software only, so nothing here sends or validates a return.
+
 The levers it reports, for example:
 
 - **insurance without effect** — once health and care insurance exceed the 1,900 € cap, further
@@ -249,8 +270,8 @@ year is the previous block copied and corrected; `taxde_test.py` refuses a year 
 a tariff that jumps at a zone border, which is how a mistyped coefficient shows. Another file can
 be used with the environment variable `PYTAXDE_STEUERJAHRE`.
 
-2017 to 2025 are checked against real notices. 2026 is entered from the law but not checked yet,
-its pension cap is still missing (the simulation says so), and its form line numbers are 2025's.
+2017 to 2025 are checked against real notices. 2026 is entered from the law and agrees with GETTSIM (below), but no
+notice has confirmed it yet, and its form line numbers are 2025's.
 
 ## The self-test: all results in one file
 
@@ -260,7 +281,7 @@ the folder's YAML files and those one level below, each with a `jahr:`. A block 
 
 | | |
 |---|---|
-| `geprueft` | what the self-test compares: the ELSTER entries by form and field, the key figures, every step of the simulation, the comparison with the notice, every item with its amount and status, what is open |
+| `geprueft` | what the self-test compares: the ELSTER entries by form and field, the key figures, every step of the simulation, the comparison with the notice, every item with its amount and status, what is open; of a household whose year is complete (bookings until its last two days) the sums per category, the balances and values |
 | `anzeige` | what the viewer shows besides: the levers, the year's rules, the calculation of every item, the receipts with the files they name, the clusters below -- rewritten on every write, never compared |
 
 From then on **every run compares** with the stored block and says `gleich`, or what is different, path
@@ -277,6 +298,53 @@ the result is unchanged and every figure of the notice is met. `--jahr` checks o
 and leaves the others' blocks as they were; a return that cannot be computed shows its error and does
 not hide the others. Levers and timestamps stay out of the compared part, so an unchanged result is an
 unchanged file.
+
+## A second opinion: GETTSIM
+
+The self-test shows that a result has not changed, a notice comes months after the return. `--gegenrechnung` asks somebody
+else: [GETTSIM](https://github.com/ttsim-dev/gettsim), the tax and transfer simulator German research institutes keep, works the
+same year out with code of its own (`taxde/gegenrechnung.py`). Compared are
+
+- **the rules**: the allowances and caps of `taxde/steuerjahre.yaml`, every year;
+- **the tariff**: income tax and solidarity surcharge for 40,000 amounts, evenly over the range and around every border of
+  a zone, basic tariff and splitting;
+- **the returns**: from the wage over income and insurance to the taxable income and the tax.
+
+Differences that only rounding makes are allowed (a notice rounds every contribution by itself, GETTSIM their sum); any other
+is named, and the exit status is 1. `--alles` runs it too. GETTSIM does not know the single expenses, donations, medical costs,
+§ 35a or Riester: these are taken over, not checked, and so are the halved assessments of § 26a.
+
+It is optional and not part of PyTaxDE: 350 MB, under the AGPL, run as a program of its own in an environment of its own.
+Without it one line says so and everything else works.
+
+    python -m venv <folder>
+    <folder>/Scripts/pip install gettsim                              (bin/ instead of Scripts/ on Linux)
+    set PYTAXDE_GETTSIM=<folder>/Scripts
+
+## How good are the checks? Planted errors
+
+A check that is always green proves nothing. `--fehlerprobe` plants 1,000 errors, one at a time, into a copy of the folder's
+data in memory -- digits swapped, a booking missing, twice, with the wrong sign or on the wrong account, a wrong category, a
+value or an item of a return typed wrong, a wrong figure in the rules of a year -- and counts who notices (`taxde/fehlerprobe.py`):
+
+| | |
+|---|---|
+| sofort | a run fails, even if the error was there from the start: balances, the notice, GETTSIM |
+| Hinweis | the booking is named as sorted differently from the payee's others (`taxde/auffaellig.py`), the run does not fail; a rule with its `betrag:` settles it |
+| Selbsttest | only the comparison with `Steuererklärungen.json` shows it: errors that slip in after the data were accepted |
+| nicht | a blind spot |
+
+Errors that change no result are not counted, there is nothing to find. The same data give the same table. It takes some
+minutes and is no part of `--alles`: it tests the checks, not the returns.
+
+## What is evidenced? Receipts and a sample
+
+A bank statement proves that money moved, not what for. `--belegquote` asks as an auditor does (`taxde/belegquote.py`): what
+share of the money has a regular receipt of its own, a receipt that says its amount, a day near it and a rare word of the
+booking, only a known contract, or nothing but the statement -- per year, and for the last one where most of the money without a
+receipt went. For the items and values that name receipts it looks whether the amount stands in them: the parts of a sum, the
+whole of a share. And it draws a sample by amount, where every euro has the same chance, to be looked at by hand; the same year
+gives the same one. Reading hundreds of PDF files takes a minute or two.
 
 ## The viewer: every year, every item, every cap
 
@@ -457,9 +525,11 @@ One household per year: with the returns of two people for one year there is no 
 outlook. It is one file without any outside part and prints on A4. The words and the order come from a template in
 [Jinja](https://jinja.palletsprojects.com) (`pip install jinja2`), the same one for every year: `Geschäftsbericht
 Vorlage.html` beside `Steuererklärungen.json`, else `taxde/geschaeftsbericht.vorlage.html`. It can ask for any figure, as in
-`{% if ausgaben("Cloud") > 1000 %} ... {% endif %}`; what there is stands in `taxde/geschaeftsbericht.py`. Once the folder has
+`{% if ausgaben("Cloud") > 1000 %} ... {% endif %}`; what there is stands in `taxde/geschaeftsbericht.py`. So one template does
+for all years: `{% if vermoegen("Immobilien") %}` is about the house, `{% if not vermoegen("Immobilien") %}` about the rent before it. Once the folder has
 its own template, `--export` and `--alles` make the reports anew each time, from the year of its line `{% set ab_jahr = 2025 %}`
-on, and the viewer's overview links them.
+on, and the viewer's overview links them. Whoever puts the viewer on a site of their own can add other pages to it there:
+`seiten` in its `daten.json`, a name and an address each.
 
 | | [Beancount](https://github.com/beancount/beancount) `Haushalt.beancount` | [XBRL](https://www.xbrl.org/) `Haushalt.xbrl` with its taxonomy |
 |---|---|---|
@@ -491,6 +561,21 @@ The checking programs are optional; without them the files are written and the c
     set PYTAXDE_WERKZEUGE=<folder>/Scripts                            where --export and --alles look, besides the PATH
 
 Every file in `Export/` is output and holds the whole household: keep it where the returns are.
+
+The report is Inline XBRL 1.1, the form in which listed companies in the EU file theirs (`taxde/inline_xbrl.py`): every printed
+amount that is an item of `Haushalt.xbrl` carries its name, year and sign, in the tables and in the sentences of the template
+alike. So Arelle, if installed, checks the page people read: it takes the figures out of it, adds them up again and refuses a
+figure that stands there with two values. Items of the two years that no table shows are in the hidden part, the page is as
+complete as the XBRL file. The standard asks for strict XHTML; the template may stay plain HTML, it is converted.
+
+### For a tax audit: tables with index.xml
+
+`--z3` writes the books and the items of the returns the way a German tax auditor takes data over (GoBD, "Datenträgerüberlassung"):
+`Export/Z3/` with the accounts, the journal, the balances per year and the items as CSV, and `index.xml` after the tax
+administration's description standard, so that a program such as IDEA loads them by itself; with `--jahr 2025` only that year.
+The files are read back by nothing but `index.xml` and checked: every entry adds up, every account exists, the balances follow
+from the journal and from one year to the next. The standard's `gdpdu-01-09-2004.dtd` is not part of PyTaxDE; put it beside
+`Steuererklärungen.json` once and it is copied along.
 
 ## Your own returns stay with you
 

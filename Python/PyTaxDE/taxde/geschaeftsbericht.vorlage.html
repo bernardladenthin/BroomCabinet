@@ -2,20 +2,24 @@
 
    SPDX-License-Identifier: Apache-2.0
 
-   Vorlage für den Geschäftsbericht, für jedes Jahr dieselbe. Für eigene Texte als "Geschäftsbericht Vorlage.html" neben
+   Vorlage für den Geschäftsbericht, eine für alle Jahre: Was in einem Jahr nicht vorkommt, fällt durch seine Bedingung weg. Für eigene Texte als "Geschäftsbericht Vorlage.html" neben
    Steuererklärungen.json kopieren und dort ändern: dann entstehen die Berichte auch bei --alles und --export, für alle
    Jahre oder mit der Zeile {% set ab_jahr = 2025 %} ab diesem. Sonst: python pytaxde.py <Ordner> --bericht 2026
 
    ZAHLEN      {{ ausgaben("Cloud")|euro }}             eine Kategorie oder Gruppe, wie sie in der Tabelle heißt
                {{ ausgaben("Cloud", vorjahr)|euro }}    dieselbe im Vorjahr; ohne Namen: alles zusammen
-               ebenso einnahmen(...), vermoegen(...), schulden(...), gruppe(...)
+               ebenso einnahmen(...), vermoegen(...), schulden(...), gruppe(...), wertaenderung("Immobilien")
                ohne Namen: reinvermoegen() veraenderung() ersparnis() wertaenderung() offen() konten() bilanzsumme()
                            sparquote() eigenkapitalquote()
    SCHREIBEN   |euro  1.234,56 €    |ganz  1.235 €    |euro(true)  mit Plus    |prozent    |datum    |monat
    BEDINGUNG   {% if ausgaben("Cloud") > 1000 %} ... {% elif ... %} ... {% else %} ... {% endif %}
                {% if jahr == 2026 %} ... {% endif %}    {% if vorlaeufig %} ... {% endif %}
+               {% if erstes_jahr %} ... {% endif %}     das erste Jahr in den Büchern, ohne Vorjahr
+               {% if not vermoegen("Immobilien") %} Miete {% endif %}   {% if vermoegen("Immobilien") %} eigenes Haus {% endif %}
    LISTE       {% for k in kredite %}{{ k.name }}: {{ k.restschuld|euro }}, Ende {{ k.ende|monat }}{% endfor %}
                ein Kredit hat name, restschuld, rate, zinssatz, zinsen, ende, ende_jahr
+               {% for p in posten("Fahrzeuge") if p.neu %} ... {% endfor %}   was in der Bilanz steht, ohne Konten; ohne Namen: alles
+               ein Posten hat name, zeile, betrag, vorjahr, neu, weg
    BILDER UND TABELLEN   kennzahlen() bild_reinvermoegen() groesste_aenderungen() bilanz() bild_monate() bild_ausgaben()
                ergebnis() kapitalfluss() werte() tabelle_kredite() bild_schulden() renten() pruefung()
    KAPITEL     Jedes <h2> beginnt eines. Was vor dem ersten steht, kommt unter das Inhaltsverzeichnis.
@@ -23,14 +27,17 @@
 #}
 {% set name = "Haushalt" %}
 {% macro wandel(b) %}um {{ b|abs|euro }} {{ "gestiegen" if b >= 0 else "gesunken" }}{% endmacro %}
+{% macro zuvor(b) %}{% if b %} (Vorjahr {{ b|euro }}){% endif %}{% endmacro %}
 {% if vorlaeufig %}
 <p class="hinweis"><b>Vorläufig:</b> {{ jahr }} ist noch nicht abgeschlossen. Gebucht ist alles, was bis zum {{ stand|datum }} vorlag.</p>
 {% endif %}
 
 <h2>Auf einen Blick</h2>
 {{ kennzahlen() }}
+{% if not erstes_jahr %}
 <h3>Reinvermögen am Jahresende</h3>
 {{ bild_reinvermoegen() }}
+{% endif %}
 
 <h2>Bericht über das Jahr</h2>
 <p><b>Vermögen.</b> Das Reinvermögen ist {{ wandel(veraenderung()) }}, auf {{ reinvermoegen()|euro }}.
@@ -38,13 +45,39 @@
 Wertänderungen machten {{ wertaenderung()|euro(true) }} aus.
 {% if schulden() %}Der Schuldenstand ist {{ wandel(schulden() - schulden(None, vorjahr)) }}, auf {{ schulden()|euro }}.{% endif %}</p>
 <p><b>Ergebnis.</b> Einnahmen von {{ einnahmen()|euro }} standen Ausgaben von {{ ausgaben()|euro }} gegenüber. Das ergibt eine Sparquote
-von {{ sparquote()|prozent }} (Vorjahr {{ sparquote(vorjahr)|prozent }}).
+von {{ sparquote()|prozent }}{% if not erstes_jahr %} (Vorjahr {{ sparquote(vorjahr)|prozent }}){% endif %}.
 {% if vorlaeufig %}{{ jahr }} ist noch nicht zu Ende, verglichen wird also ein Teil des Jahres mit dem ganzen Jahr {{ vorjahr }}.{% endif %}</p>
 <p><b>Zahlungsfähigkeit.</b> Alle Konten zusammen standen zuletzt bei {{ konten()|euro }}.
 {% if konten() < 0 %}Sie sind damit überzogen.{% endif %}</p>
 {% if offen() %}<p><b>Noch offen.</b> {{ offen()|euro(true) }} sind noch keiner Buchung zugeordnet.</p>{% endif %}
+{% if vermoegen("Immobilien") and not vermoegen("Immobilien", vorjahr) and not erstes_jahr %}
+<h3>Ein eigenes Haus</h3>
+<p>Zum ersten Mal stehen Immobilien in der Bilanz, mit {{ vermoegen("Immobilien")|euro }}.</p>
+{% endif %}
+{% if vermoegen("Wertpapiere") %}
+<h3>Wertpapiere</h3>
+<p>Sie waren am Jahresende {{ vermoegen("Wertpapiere")|euro }} wert{{ zuvor(vermoegen("Wertpapiere", vorjahr)) }}. Die Kurse machten {{ wertaenderung("Wertpapiere")|euro(true) }} aus.</p>
+{% endif %}
+{% if posten()|selectattr("neu")|list %}
+<h3>Neu in der Bilanz</h3>
+<ul>
+{% for p in posten() if p.neu %}
+<li>{{ p.name }}: {{ p.betrag|euro }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if posten()|selectattr("weg")|list %}
+<h3>Nicht mehr in der Bilanz</h3>
+<ul>
+{% for p in posten() if p.weg %}
+<li>{{ p.name }}: im Vorjahr {{ p.vorjahr|euro }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if not erstes_jahr %}
 <h3>Ausgaben, die sich am stärksten verändert haben</h3>
 {{ groesste_aenderungen(6) }}
+{% endif %}
 
 <h2>Bilanz zum {{ stand|datum }}</h2>
 {{ bilanz() }}

@@ -42,6 +42,7 @@ AKTIVA, SCHULDEN, KAPITAL, EINNAHMEN, AUSGABEN = "Vermögen", "Schulden", "Eigen
 ANFANG = (KAPITAL, "Anfangsbestand")
 OFFEN = (KAPITAL, "Offen")
 OHNE_TYP = OFFEN + ("OhneTyp",)                   # the accounts whose statements are read, but without a `typ:`
+LIQUIDE = (AKTIVA, "Konto")                       # the accounts and the cash
 WERT = (EINNAHMEN, "Wertänderung")
 ZINSEN = (AUSGABEN, "Zinsen")
 # valued, not moved: between two dates their value changes by itself (a depot too, if its contract notes are read).
@@ -470,6 +471,26 @@ def buecher(daten: dict) -> Buecher:
     return bau.b
 
 
+def haben_und_soll(b: Buecher, bis) -> tuple:
+    """What is owned and what is owed on a day, each {(kind, name): amount}, by its sign and not by its account: an overdrawn
+    one is a debt. "Giro (Dezember, vorläufig)" beside "Giro" is the same account."""
+    stand = {k: v for k, v in b.stand(bis).items() if v and k[0] in (AKTIVA, SCHULDEN)}
+    konten = [b.namen.get(k, k[-1]) for k in stand if k[:2] == LIQUIDE]
+    je = {}
+    for k, v in stand.items():
+        n = b.namen.get(k, k[-1])
+        art = k[1] if k[0] == AKTIVA or k[1] == "Kredite" else "Sonstige"
+        if k[:2] == LIQUIDE:
+            n = next((x for x in konten if x != n and n.startswith(f"{x} (")), n)
+        je[k[0], art, n] = je.get((k[0], art, n), NULL) + v
+    haben, soll = {}, {}
+    for (_, art, n), v in je.items():
+        if v:
+            z = haben if v > 0 else soll
+            z[art, n] = z.get((art, n), NULL) + abs(v)
+    return haben, soll
+
+
 def uebersicht(b: Buecher) -> list:
     """Per year what explains the change in wealth: saving, change in value, and what is open -- with its parts."""
     st = b.stand(date(min(b.jahre) - 1, 12, 31))
@@ -488,9 +509,14 @@ def uebersicht(b: Buecher) -> list:
 
 def befunde(b: Buecher) -> list:
     """Where the books contradict the data they were made from: a known balance not reached, another wealth."""
-    out = []
-    for s in b.salden:
-        ist = b.stand(s.datum - timedelta(days=1)).get(s.konto, NULL)
+    out, stand, i = [], {}, 0
+    saetze = sorted(b.saetze, key=lambda s: s.datum)
+    for s in sorted(b.salden, key=lambda s: s.datum):        # once through the books: a balance holds before its day's bookings
+        while i < len(saetze) and saetze[i].datum < s.datum:
+            for k, x in saetze[i].zeilen:
+                stand[k] = stand.get(k, NULL) + x
+            i += 1
+        ist = stand.get(s.konto, NULL)
         if ist != s.betrag:
             out.append(f"{b.namen.get(s.konto, ':'.join(s.konto))}: am {s.datum:%d.%m.%Y} gebucht {ist:.2f} €, {s.quelle}: {s.betrag:.2f} €")
     for u in uebersicht(b):

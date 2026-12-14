@@ -71,12 +71,14 @@ class Buchung:
     regel: str = ""
     art: str = ""               # sparen / tilgung (from its contract or rule): builds wealth, is no spending
     saldo_vorher: D = None      # the first row of a CSV with balances: the balance before it
+    einzeln: bool = False       # its rule names the amount: written for this very booking
     wertpapier: str = ""        # the contract note it pays (taxde/wertpapiere.py)
 
     def als_dict(self) -> dict:
         return {"konto": self.konto, "datum": self.datum.isoformat(), "betrag": self.betrag, "text": self.text,
                 "zweck": self.zweck[:grenzen.ZWECK_ZEICHEN], "datei": self.datei, "kategorie": self.kategorie, "vertrag": self.vertrag,
-                "regel": self.regel, "umbuchung": self.umbuchung, **({"art": self.art} if self.art else {})}
+                "regel": self.regel, "umbuchung": self.umbuchung, **({"art": self.art} if self.art else {}),
+                **({"einzeln": True} if self.einzeln else {})}
 
 
 # ------------------------------------------------------------------ files
@@ -316,7 +318,7 @@ def zuordnen(h, regeln: list):
         for r, m in uebrige:
             if _passt(m, b):
                 genutzt[id(r)] += 1
-                b.regel = m["name"]
+                b.regel, b.einzeln = m["name"], m["betrag"] is not None
                 b.kategorie, b.art = str(r["kategorie"]), str(r.get("art") or "")
                 break
     for r, m in regeln:

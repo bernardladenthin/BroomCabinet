@@ -11,9 +11,12 @@ Nothing here needs those programs: without them the files are written and only t
 for on the PATH and in the folder the environment variable PYTAXDE_WERKZEUGE names (the Scripts or bin folder of a
 virtual environment with `pip install beancount fava arelle-release`).
 """
+import json
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from . import export_beancount, export_xbrl
@@ -66,6 +69,23 @@ def pruefen(ziel: Path) -> list:
         zeilen = zeilen or ([f"Exit {code}"] if code else [])
     out.append(("Arelle", "XBRL-Standard und Summen", zeilen))
     return out
+
+
+def berichte_pruefen(berichte: list, texte: dict):
+    """Arelle on the annual reports themselves (taxde/inline_xbrl.py): it takes the figures out of the pages and adds them up.
+    A figure printed twice with two values is a finding too. None (not installed) | [its findings]."""
+    p = werkzeug("arelleCmdLine")
+    if not p:
+        return None
+    with tempfile.TemporaryDirectory() as t:                      # beside the schema these very reports were made with
+        schreiben(texte, Path(t) / ORDNER)
+        for i, d in enumerate(berichte):
+            (Path(t) / f"{i}.html").write_bytes(d.read_bytes())
+        liste = json.dumps([{"file": str(Path(t) / f"{i}.html")} for i in range(len(berichte))])
+        code, zeilen = _lauf([p, "--file", liste, "--validate", "--calc", "c11r", "--workOffline", "--logLevel", "warning"])
+        for i, d in enumerate(berichte):
+            zeilen = [re.sub(rf"(?<![\w.]){i}\.html", lambda _, d=d: d.name, z) for z in zeilen]
+    return zeilen or ([f"Exit {code}"] if code else [])
 
 
 def erstellen(daten: dict) -> tuple:
