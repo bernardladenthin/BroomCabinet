@@ -193,6 +193,25 @@ class Kontoauszug(unittest.TestCase):
         self.assertIn("b.pdf beginnt mit 2.100,00 €, der Auszug davor endete mit 2.150,50 €", bef)
         self.assertEqual([a["geht_auf"] for a in h.konten[0]["auszuege"]], [True, False])
 
+    def test_the_day_a_statement_gives_itself(self):
+        texte = {"a.pdf": "Datum 31.03.2026\n" + self.TEXT, "b.pdf": self.TEXT}
+        cfg = {**self.PDF, "stand": r"^Datum (?P<datum>[\d.]+)$"}
+        alt, kontoauszug.pdf_text = kontoauszug.pdf_text, lambda p: texte[p.name]
+        try:
+            with tempfile.TemporaryDirectory() as t:
+                for n in texte:
+                    Path(t, n).write_bytes(b"")
+                h = haushalt({"jahr": 2026, "haushalt": {"konten": [{"bezeichnung": "Giro", "belege": ["*.pdf"], "pdf": cfg}],
+                                                          "regeln": [{"muster": ".", "kategorie": "x", "bewusst": True}]}}, R, t)
+        finally:
+            kontoauszug.pdf_text = alt
+        self.assertEqual([a["stand"] for a in h.konten[0]["auszuege"]], ["2026-03-31", ""])
+        self.assertIn("Konto Giro: b.pdf: kein Datum des Auszugs gefunden (pdf.stand)", h.befunde)
+        self.assertEqual([(b.datei, b.nr) for b in h.buchungen], [("a.pdf", 1), ("b.pdf", 1), ("a.pdf", 2), ("b.pdf", 2)])
+        self.assertTrue(all(b.einzeln for b in h.buchungen))                         # bewusst: meant so
+        with self.assertRaisesRegex(ValueError, "pdf.stand braucht die Gruppe"):
+            kontoauszug.pdf_stand("", {"stand": "Datum"}, "Giro")
+
     def test_balance_on_1_january_without_the_december_before(self):
         cfg = {"datum": "Tag", "betrag": "Betrag", "text": "Text", "saldo": "Saldo", "trennzeichen": ";"}
         with tempfile.TemporaryDirectory() as t:

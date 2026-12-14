@@ -392,7 +392,7 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
         ziel = export.schreiben(texte, Path(t))
         pruefungen = [("PyTaxDE", "Kontostände und Reinvermögen", fehler), *export.pruefen(ziel)]
         code = _export_ergebnis(jahre, pruefungen, details)
-        auffaellige_zeigen(daten, details)
+        auffaellige_zeigen(daten, details, [laden(y) for y in gesamt.finde_yamls(ordner)])
         if berichte is not None or geschaeftsbericht.eigene_vorlage(gesamt.datei(ordner).parent):
             print("\n  Geschäftsberichte:")
             code = berichte_schreiben(ordner, ziel, texte, pruefungen, berichte or ()) or code
@@ -429,20 +429,33 @@ def z3_zeigen(ordner, jahre=()) -> int:
     return int(bool(befunde))
 
 
-def auffaellige_zeigen(daten, details) -> None:
-    """Bookings sorted differently from the payee's others; without `details` only the newest year's, a hint only."""
-    from taxde.auffaellig import auffaellige, kategorie
-    liste = auffaellige(daten)
+def auffaellige_zeigen(daten, details, erklaerungen) -> None:
+    """Bookings probably in the wrong category: sorted differently from the payee's others, or than other years' rules would,
+    or by a word inside another word. Without `details` only the newest year's, a hint only."""
+    from taxde.auffaellig import Regelwerk, auffaellige, mitten_im_wort, widersprueche
+    regelwerk = Regelwerk(erklaerungen)
+    _auffaellige_zeigen(auffaellige(daten), "anders einsortiert als die übrigen desselben Empfängers", "sonst", details)
+    _auffaellige_zeigen(widersprueche(daten, regelwerk), "anders einsortiert als nach den Regeln der anderen Jahre", "dort", details)
+    if mitten := mitten_im_wort(daten, regelwerk):
+        print(f"\n  Hinweis: {mehrzahl(len(mitten), 'Buchung', 'Buchungen')} durch ein kurzes Wort einsortiert, das nur in einem anderen steckt "
+              r"(in der Regel \bWort\b schreiben)")
+        for _, b, teil, wort in mitten:
+            print(f"    {b['datum'][8:]}.{b['datum'][5:7]}.{b['datum'][:4]} {fmt(b['betrag'])} € {b['text'][:50]}: "
+                  f"{b['kategorie'] or 'Umbuchung'} durch „{teil}“ in „{wort}“")
+
+
+def _auffaellige_zeigen(liste, was, wo, details) -> None:
+    from taxde.auffaellig import kategorie
     if not liste:
         return
     letztes = max(a.buchung["datum"][:4] for a in liste)
     zeigen = liste if details else [a for a in liste if a.buchung["datum"][:4] == letztes]
-    print(f"\n  Hinweis: {mehrzahl(len(liste), 'Buchung', 'Buchungen')} anders einsortiert als die übrigen desselben Empfängers"
+    print(f"\n  Hinweis: {mehrzahl(len(liste), 'Buchung', 'Buchungen')} {was}"
           + ("" if len(zeigen) == len(liste) else f", davon {letztes}: {len(zeigen)} (alle: --export)"))
     for a in zeigen:
         b = a.buchung
         print(f"    {b['datum'][8:]}.{b['datum'][5:7]}.{b['datum'][:4]} {fmt(b['betrag'])} € {b['text'][:50]}: {kategorie(b)}, "
-              f"sonst {a.ueblich} ({a.anzahl} von {a.von})")
+              f"{wo} {a.ueblich} ({a.anzahl} von {a.von})")
 
 
 def _export_ergebnis(jahre, pruefungen, details) -> int:
