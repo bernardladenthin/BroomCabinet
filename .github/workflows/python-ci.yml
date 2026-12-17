@@ -99,6 +99,18 @@ jobs:
             echo "no requirements-test.txt - the tests use the standard library only"
           fi
 
+      # The same for programs of the system (PyDateCheck's tests run the real
+      # ExifTool): one Ubuntu package per line in requirements-apt.txt.
+      - name: System packages (requirements-apt.txt, if present)
+        working-directory: Python/${{ matrix.project }}
+        run: |
+          if [ -f requirements-apt.txt ]; then
+            sudo apt-get update -q
+            grep -vE '^(#|$)' requirements-apt.txt | xargs sudo apt-get install -y -q --no-install-recommends
+          else
+            echo "no requirements-apt.txt - nothing to install"
+          fi
+
       - name: Tests
         working-directory: Python/${{ matrix.project }}
         run: |

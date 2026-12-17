@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "note": "A made-up example. Every key is described in README.md.",
+  "folderToleranceDays": 1,
+  "ignoreFileDates": ["Doorbell_"],
+  "folderNames": {"Sam": "Samuel"},
+  "skip": ["Backups"],
+  "cameras": [
+    {"id": "compact", "models": ["Compact 100"], "name": "IMG_(\\d{4})", "owner": "Alex", "from": "2008-01-01", "until": "2012-12-31", "counterRestarts": ["2010-09-01"], "note": "Bought in January 2008."},
+    {"id": "scanner", "models": ["Scan 9000"], "scanner": true}
+  ],
+  "clockErrors": [
+    {"camera": "compact", "numbers": [200, 450], "shown": ["2009-05-03", "2009-05-10"], "taken": ["2009-06-02", "2009-06-09"], "offset": "+30d 00:00:00", "certainty": "certain", "log": "1-251", "note": "Station clock on IMG_0444."}
+  ],
+  "clockRight": [
+    {"camera": "compact", "from": "2010-01-01", "until": "2010-06-30", "note": "Same minute as a phone."}
+  ],
+  "timelines": [
+    {"title": "Summer holiday 2004", "paths": ["2004/2004-08-10 Seaside"], "days": [
+      {"date": "2004-08-09", "files": [["IMG_0101", "IMG_0120"]], "what": "First day at the beach.", "certainty": "certain"},
+      {"date": "2004-08-15", "files": [["IMG_0201", "IMG_0230"], ["Boat", "Boat"]], "what": "The boat trip.", "certainty": "certain"}
+    ]}
+  ],
+  "exceptions": [
+    {"path": "2011/2011-02-08 Building the shed", "checks": ["folder-date"], "dates": ["2011-03-15", "2011-03-15"], "reason": "Shows the finished shed five weeks later."}
+  ]
+}
