@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bernard Ladenthin <bernard.ladenthin@gmail.com>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# What the tests need from the system (installed by the Python CI if present), one Ubuntu package per line.
+libimage-exiftool-perl
