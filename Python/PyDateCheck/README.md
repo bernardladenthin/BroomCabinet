@@ -145,6 +145,7 @@ without a word. The file is private by nature: keep it with the photos, not with
 | `clockRight` | periods in which a clock was found to be right; for people |
 | `timelines` | the days of one event, for photos that had no date and were placed by what they show: `title`, `paths` (folders or files) and `days`, each with `date`, `files` (pairs of first and last file name without extension, equally long), `what` and `certainty` (both for people). The first and last day replace the date in the folder name |
 | `exceptions` | `path` (folder or file), `checks`, `reason`, and optionally `dates`: only photos from these days are excused, so a new mistake in the same folder still shows |
+| `facts` | an object with anything else worth keeping in a machine-readable form, such as birthdays; no check reads it, only its shape is checked |
 
 An exception that no longer excuses anything is listed at the end of the report.
 

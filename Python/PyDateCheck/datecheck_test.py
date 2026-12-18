@@ -205,10 +205,18 @@ class HintsFile(unittest.TestCase):
             with self.assertRaises(dc.HintsError, msg=bad):
                 dc.parse_hints(bad)
 
+    def test_facts_are_kept_for_people_and_not_read(self):
+        facts = {"birthdays": [{"who": "Alex", "date": "1990-05-24"}], "note": "anything"}
+        h = dc.parse_hints({"format": 1, "facts": facts})
+        self.assertEqual(h.facts, facts)
+        for bad in ([], "text", 1):
+            with self.assertRaises(dc.HintsError, msg=bad):
+                dc.parse_hints({"format": 1, "facts": bad})
+
     def test_the_example_is_valid(self):
         with open(os.path.join(HERE, "hints.example.json"), encoding="utf-8") as f:
             h = dc.parse_hints(json.load(f))
-        self.assertTrue(h.cameras and h.errors and h.exceptions)
+        self.assertTrue(h.cameras and h.errors and h.exceptions and h.facts)
 
 
 class OnlineOnly(unittest.TestCase):

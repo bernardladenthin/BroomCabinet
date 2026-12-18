@@ -23,5 +23,10 @@
   ],
   "exceptions": [
     {"path": "2011/2011-02-08 Building the shed", "checks": ["folder-date"], "dates": ["2011-03-15", "2011-03-15"], "reason": "Shows the finished shed five weeks later."}
-  ]
+  ],
+  "facts": {
+    "birthdays": [
+      {"who": "Alex", "date": "1980-06-12", "source": "Birth card in 1980/1980-06-12 Alex born"}
+    ]
+  }
 }
