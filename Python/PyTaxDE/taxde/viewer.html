@@ -372,13 +372,16 @@ const belegspalte = { title: "Belege", field: "belege", headerSort: false, minWi
   formatter: c => (c.getValue() || []).map(y => y.gefunden && y.dateien.length === 1 ? `<div>${link(y.dateien[0])}</div>` : beleg(y, 2)).join("") };
 const kurzzahl = v => Math.abs(v) >= 1000 ? zahl.format(Math.round(v / 100) / 10) + " T" : zahl.format(v);
 /* bars per category (stacked if several series), optional step line for a cap or threshold per category */
-function balken({ kategorien, reihen, linie, linienArt, linienName, hoehe = 240 }) {
+function balken({ kategorien, reihen, linie, linienArt, linienName, summe, hoehe = 240 }) {
   return platzhalter(() => {
     const g = grundlage();
     const serien = reihen.map((r, j) => ({ name: r.name, type: "bar", stack: "a", barMaxWidth: 46,
       data: r.werte.map((v, i) => ({ value: v || 0, itemStyle: { color: farbwert(r.farben ? r.farben[i] : farbe(j)), borderRadius: (v || 0) >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4] } })) }));
     if (linie) serien.push({ name: linienName, type: "line", step: "middle", symbol: "none", data: linie,
       lineStyle: { color: farbwert("var(--cap)"), width: 2.5, type: linienArt === "schwelle" ? "dashed" : "solid" }, z: 5 });
+    /* a sum across the stack (positive and negative parts), as a line with points in the text colour */
+    if (summe) serien.push({ name: summe.name, type: "line", data: summe.werte, symbolSize: 8, z: 6,
+      lineStyle: { color: g.t.ink, width: 2 }, itemStyle: { color: g.t.ink, borderColor: g.t.surface, borderWidth: 2 } });
     return { animation: false, grid: { left: 56, right: 12, top: 12, bottom: 30 },
       tooltip: { ...g.tooltip, trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: v => euro(v) },
       xAxis: { type: "category", data: kategorien, ...g.achse, splitLine: { show: false } },
@@ -744,10 +747,16 @@ function render() {
     if (hh.length > 1) {
       const typen = teilen(summiert(hh.flatMap(([, c]) => c.anzeige.haushalt.vermoegen.filter(v => v.betrag > 0).map(v => [v.typ, v.betrag]))));
       const art = v => typen.some(t => !t.rest && t.name === v.typ) ? v.typ : "übrige";
-      h += `<div class="card"><h3>Vermögen über die Jahre</h3>` + balken({ kategorien: hh.map(([, c]) => `${c.anzeige.jahr}`),
-        reihen: typen.map((t, n) => ({ name: t.rest ? "übrige" : t.name, werte: hh.map(([, c]) => c.anzeige.haushalt.vermoegen.filter(v => v.betrag > 0 && art(v) === (t.rest ? "übrige" : t.name)).reduce((x, v) => x + v.betrag, 0)),
-          farben: hh.map(() => teilfarbe(t, n)) })) }) + legende(typen.map((t, n) => [t.rest ? "übrige" : t.name, teilfarbe(t, n)])) +
-        `<p class="sub">Netto: ${hh.map(([, c]) => `${c.anzeige.jahr}: ${euro(c.anzeige.haushalt.summen.vermoegen.netto)}`).join(" · ")}</p></div>`;
+      /* owned above zero by kind, owed below it (loans and negative wealth), the net worth as a line */
+      const sv = hh.map(([, c]) => c.anzeige.haushalt.summen.vermoegen);
+      const mitSchulden = sv.some(v => v.schulden < 0);
+      h += `<div class="card"><h3>Vermögen über die Jahre</h3><p class="sub">Über null der Besitz nach Art, darunter die Schulden (Restschuld der Kredite und negatives Vermögen); die Linie ist das Nettovermögen.</p>` +
+        balken({ kategorien: hh.map(([, c]) => `${c.anzeige.jahr}`),
+        reihen: [...typen.map((t, n) => ({ name: t.rest ? "übrige" : t.name, werte: hh.map(([, c]) => c.anzeige.haushalt.vermoegen.filter(v => v.betrag > 0 && art(v) === (t.rest ? "übrige" : t.name)).reduce((x, v) => x + v.betrag, 0)),
+          farben: hh.map(() => teilfarbe(t, n)) })), ...(mitSchulden ? [{ name: "Schulden", werte: sv.map(v => v.schulden), farben: sv.map(() => "var(--cap)") }] : [])],
+        summe: { name: "netto", werte: sv.map(v => v.netto) }, hoehe: 280 }) +
+        legende([...typen.map((t, n) => [t.rest ? "übrige" : t.name, teilfarbe(t, n)]), ...(mitSchulden ? [["Schulden", "var(--cap)"]] : [])]) +
+        `<p class="sub">Netto (Linie): ${hh.map(([, c], k) => `${c.anzeige.jahr}: ${euro(sv[k].netto)}`).join(" · ")}</p></div>`;
     }
 
     /* the details, each to unfold: tables to sort, filter and group (Tabulator) */
