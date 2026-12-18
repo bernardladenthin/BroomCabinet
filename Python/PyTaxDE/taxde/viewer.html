@@ -396,6 +396,28 @@ function linien({ kategorien, reihen, hoehe = 250 }) {
         lineStyle: { width: 2, color: farbwert(farbe(j)) }, itemStyle: { color: farbwert(farbe(j)), borderColor: g.t.surface, borderWidth: 2 } })) };
   }, hoehe);
 }
+/* the risks of one area as circles: how likely (x) against how grave (y), 1 to 5; the status in colour and in the
+   tooltip's words; circles on the same spot are set apart a little */
+const RISIKOFARBE = { abgesichert: "var(--ok)", "selbst getragen": "var(--warn)", offen: "var(--cap)" };
+function risikokarte(risiken, hoehe = 230) {
+  return platzhalter(() => {
+    const g = grundlage(), je = {};
+    const punkte = risiken.map(r => {
+      const k = `${r.wahrscheinlichkeit}/${r.tragweite}`, n = je[k] = (je[k] || 0) + 1;
+      const w = (n - 1) * 2.1;                                  /* a spiral around the spot */
+      return { value: [r.wahrscheinlichkeit + 0.13 * Math.sqrt(n - 1) * Math.cos(w), r.tragweite + 0.13 * Math.sqrt(n - 1) * Math.sin(w)], r,
+        itemStyle: { color: farbwert(RISIKOFARBE[r.status]), borderColor: g.t.surface, borderWidth: 2 } };
+    });
+    const achse = name => ({ type: "value", min: 0, max: 6, interval: 1, name, nameLocation: "middle", nameGap: 26,
+      nameTextStyle: { color: g.t.muted, fontSize: 11 }, ...g.achse, axisLabel: { ...g.achse.axisLabel, formatter: v => v >= 1 && v <= 5 ? v : "" } });
+    return { animation: false, grid: { left: 44, right: 12, top: 10, bottom: 40 },
+      tooltip: { ...g.tooltip, trigger: "item", formatter: p => { const r = p.data.r;
+        return `<b>${esc(r.bezeichnung)}</b><br>${esc(r.status)}${r.durch.length ? `: ${esc(r.durch.join(", "))}` : r.selbst ? `: ${esc(r.selbst)}` : ""}` +
+          `<br>Wahrscheinlichkeit ${r.wahrscheinlichkeit} · Tragweite ${r.tragweite}${r.ruhend.length ? `<br>ruhend: ${esc(r.ruhend.join(", "))}` : ""}`; } },
+      xAxis: achse("Wahrscheinlichkeit"), yAxis: achse("Tragweite"),
+      series: [{ type: "scatter", symbolSize: 16, data: punkte }] };
+  }, hoehe);
+}
 function legende(eintraege) {
   return `<div class="legende">${eintraege.map(([n, f, strich]) => strich
     ? `<span><svg width="18" height="10"><line x1="0" x2="18" y1="5" y2="5" stroke="var(--cap)" stroke-width="2.5"${strich === "schwelle" ? ' stroke-dasharray="5 3"' : ""}/></svg> ${esc(n)}</span>`
@@ -739,6 +761,36 @@ function render() {
     const nach = [["gruppe", "Gruppe"], ["kategorie", "Kategorie"], ["zahlungsweg", "Zahlungsweg"], ["status", "Status"]];
     h += falt(`Verträge: die monatliche Bilanz (${posten.filter(z => z.quelle === "vertraege").length}, davon ${s.ruhend} ruhend)`,
       raster(posten.filter(z => z.quelle === "vertraege"), zeilenspalten, { gruppen: nach, initialSort: [{ column: "monatlich_aktiv", dir: "asc" }] }), true);
+    /* the map of the risks: one small chart per area, then every risk in a table */
+    if ((a.risiken || []).length) {
+      const rs = a.risiken, bereiche = [...new Set(rs.map(r => r.bereich))];
+      const zahl_ = st => rs.filter(r => r.status === st).length;
+      h += falt(`Risiken: ${zahl_("abgesichert")} abgesichert, ${zahl_("selbst getragen")} selbst getragen, ${zahl_("offen")} offen`,
+        `<p class="sub">Je Bereich: wie wahrscheinlich (rechts: eher) gegen wie schwer (oben: schwerer), je 1 bis 5. Abgesichert heißt: ein laufender Vertrag deckt es.</p>` +
+        legende(Object.entries(RISIKOFARBE)) +
+        `<div class="cards">${bereiche.map(b => { const x = rs.filter(r => r.bereich === b);
+          return `<div class="card"><h3>${esc(b)} <span class="sub">${x.filter(r => r.status === "abgesichert").length} von ${x.length} abgesichert</span></h3>${risikokarte(x)}</div>`; }).join("")}</div>` +
+        raster(rs.map(r => ({ ...r, durch_: r.durch.join(", ") || r.selbst, ruhend_: r.ruhend.join(", ") })), [sp.text("Risiko", "bezeichnung", 240), sp.liste("Bereich", "bereich"),
+          sp.liste("Status", "status"), sp.zahl("Wahrsch.", "wahrscheinlichkeit"), sp.zahl("Tragweite", "tragweite"), sp.text("durch", "durch_", 300),
+          sp.geld("monatlich", "monatlich", false), sp.text("ruhend", "ruhend_", 160), sp.text("Notiz", "notiz", 260)],
+          { gruppen: [["bereich", "Bereich"], ["status", "Status"]], initialSort: [{ column: "tragweite", dir: "desc" }] }), true);
+    }
+    /* the insurances: contracts with a `versicherung:` block, their premium from the contract */
+    const vers = posten.filter(z => z.versicherung).map(z => {
+      const v = z.versicherung;
+      return { ...z, ...v, prio: v.prio ?? null, belege: z.belege || [],
+        frueher: (v.verlauf || []).map(x => `ab ${x.ab}: ${euro(x.betrag)}`).join(" · "), notizen: (v.notizen || []).join(" · "), deckt: (v.deckt || []).join(", ") };
+    });
+    if (vers.length) {
+      const vs = s.versicherungen || { anzahl: 0, monatlich: 0 };
+      h += falt(`Versicherungen (${vs.anzahl} laufend, ${euro(vs.monatlich)} im Monat)`, raster(vers, [sp.text("Versicherung", "bezeichnung", 240),
+        sp.liste("Sparte", "sparte"), sp.zahl("Prio", "prio"), sp.liste("Anbieter", "anbieter"), sp.text("Nummer", "nummer", 130),
+        sp.text("Leistung", "leistung", 280), sp.geld("Beitrag", "betrag", false), sp.zahl("Monate", "zyklus"), sp.geld("monatlich (aktiv)", "monatlich_aktiv", true, true),
+        sp.liste("Status", "status"), sp.text("Steuer", "steuer", 220), sp.text("Stand", "stand", 200), sp.text("Ablauf", "ablauf", 90), sp.text("Kündigung", "kuendigung", 160),
+        sp.text("deckt", "deckt", 220), sp.text("früher", "frueher", 240), sp.text("Notizen", "notizen", 360),
+        { title: "Link", field: "link", headerSort: false, formatter: c => c.getValue() ? `<a href="${esc(c.getValue())}" target="_blank" rel="noopener">Seite</a>` : "" },
+        belegspalte], { gruppen: [["sparte", "Sparte"], ["anbieter", "Anbieter"], ["status", "Status"]], initialSort: [{ column: "prio", dir: "asc" }] }));
+    }
     h += falt("Schätzungen und Rücklagen", raster(posten.filter(z => z.quelle !== "vertraege"), zeilenspalten.filter(c => !["zahlungsweg", "gebucht", "zuletzt", "am", "passt"].includes(c.field)),
       { gruppen: [["gruppe", "Gruppe"], ["kategorie", "Kategorie"]] }) +
       a.bauteile.map(t => `<h3>${esc(t.ruecklage)}: Bauteilliste ${euro(t.monatlich_teile)} gegen ${euro(t.monatlich)} im Monat</h3>` +

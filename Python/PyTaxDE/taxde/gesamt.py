@@ -281,6 +281,9 @@ def _haushalt_anzeige(h, basis: Path, ordner: Path) -> dict:
     a = haushalt_anzeige(h)
     for v in a["vermoegen"] + a.get("anwartschaften", []) + a["kredite"]:
         v["belege"] = [belegstatus(x, basis, ordner) for x in v.get("belege") or []]
+    for z in a["zeilen"]:
+        if z.get("belege"):
+            z["belege"] = [belegstatus(x, basis, ordner) for x in z["belege"]]
     return a
 
 

@@ -87,7 +87,10 @@ haushalt:
     - {bezeichnung: "Miete", betrag: -912.00, zyklus: monatlich, kategorie: miete, erkennen: "Hausverwaltung Muster"}
     - {bezeichnung: "Strom Stadtwerke Musterstadt", betrag: -61.00, zyklus: monatlich, kategorie: strom,
        erkennen: "Stadtwerke Musterstadt", schwankt: true}
-    - {bezeichnung: "Hausratversicherung", betrag: -83.40, zyklus: jährlich, kategorie: versicherung, erkennen: "Muster Versicherung"}
+    - {bezeichnung: "Hausratversicherung", betrag: -83.40, zyklus: jährlich, kategorie: versicherung, erkennen: "Muster Versicherung",
+       versicherung: {sparte: Wohnen, anbieter: "Muster Versicherung AG", nummer: "HR-0001", leistung: "65.000 € Versicherungssumme",
+                      prio: 2, ablauf: 2027-04, kuendigung: "3 Monate vor Ablauf", verlauf: [{ab: 2024-04, betrag: -79.20}],
+                      deckt: [Einbruch, Leitungswasser]}}
     - {bezeichnung: "Bausparvertrag", betrag: -50.00, zyklus: monatlich, kategorie: bausparen, art: sparen,
        erkennen: "Bausparkasse"}
     - {bezeichnung: "Autokredit", betrag: -214.73, zyklus: monatlich, kategorie: kredit, kredit: "Autokredit",
@@ -96,6 +99,12 @@ haushalt:
        erkennen: "Tierschutzverein"}
     - {bezeichnung: "Fitnessstudio", betrag: -29.90, zyklus: monatlich, kategorie: freizeit, bis: 2026-03,
        notiz: "gekündigt zum März"}
+  risiken:                       # what could happen: covered by a contract's `versicherung: deckt:`, carried, or open
+    - {bezeichnung: Einbruch, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3}
+    - {bezeichnung: Leitungswasser, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3}
+    - {bezeichnung: Fahrrad gestohlen, bereich: Wohnen, wahrscheinlichkeit: 3, tragweite: 1, selbst: "aus dem Ersparten"}
+    - {bezeichnung: Schaden an Dritten, bereich: Haftung, wahrscheinlichkeit: 2, tragweite: 5}
+    - {bezeichnung: Berufsunfähigkeit, bereich: Gesundheit, wahrscheinlichkeit: 2, tragweite: 5}
   schaetzungen:
     - {bezeichnung: "Lebensmittel", betrag: -340.00, zyklus: monatlich, kategorie: lebensmittel, grundlage: "Schätzung"}
   ruecklagen:

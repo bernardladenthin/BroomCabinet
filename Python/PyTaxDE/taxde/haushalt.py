@@ -22,7 +22,25 @@ year, and so the two can be checked against each other.
           erkennen: "Stadtwerke"  # optional: pattern (regex, any case) that finds its bookings in the statements
           schwankt: true          # optional: the amount varies (dynamic tariff, by use) -- bookings not held to it
           kredit: Baudarlehen     # optional: the rate of this loan (kredite:) -- its repayment builds wealth
-      schaetzungen:       # the plan where there is no contract: like a contract, plus `grundlage:` (required)
+          versicherung:           # optional, an insurance: what the contract covers; its premium is betrag and zyklus
+            sparte: Haftung       # required: the heading it is listed under
+            anbieter: Versicherer AG
+            nummer: "12.345.678"
+            leistung: "10 Mio. € pauschal"
+            prio: 1               # how much it matters, 1 = most
+            steuer: sonstige Vorsorge
+            stand: "Nachtrag 3, 19.10.2026"    # the document the figures come from (the file itself: belege)
+            link: https://...     # the product's page
+            ablauf: 2027-03       # optional: kuendigung: "3 Monate vor Ablauf"
+            verlauf: [{ab: 2020-09, betrag: -4.80}]   # earlier premiums, each from its month; now: betrag
+            notizen: ["Kinder bis 18 mitversichert"]
+            deckt: [Haftung gegenüber Dritten]       # the risks (risiken:) it covers
+      risiken:            # what could happen, covered or not: the map of the insurances
+        - {bezeichnung: Haftung gegenüber Dritten, bereich: Haftung, wahrscheinlichkeit: 2, tragweite: 5}
+        - {bezeichnung: Fahrrad gestohlen, bereich: Wohnen, wahrscheinlichkeit: 3, tragweite: 1, selbst: "aus dem Ersparten"}
+                                  # 1 to 5 each; covered by an active contract whose versicherung deckt it, else
+                                  # carried on purpose (selbst: how), else open
+      schaetzungen:     # the plan where there is no contract: like a contract, plus `grundlage:` (required)
       ruecklagen:         # a reserve from a value and a yearly rate, optionally checked against a list of parts
         - {bezeichnung: Instandhaltung, wert: 300000, satz: 0.02, kategorie: haus,
            bauteile: [{bezeichnung: Dach, kosten: 15000, jahre: 50}]}
@@ -80,7 +98,10 @@ from .wertpapiere import wertpapiere
 ZYKLEN = {"monatlich": 1, "zweimonatlich": 2, "vierteljaehrlich": 3, "vierteljährlich": 3, "quartalsweise": 3,
           "halbjaehrlich": 6, "halbjährlich": 6, "jaehrlich": 12, "jährlich": 12}
 VERTRAG_KEYS = {"bezeichnung", "betrag", "zyklus", "kategorie", "zahlungsweg", "art", "von", "bis", "ruhend",
-                "erkennen", "zweck", "schwankt", "notiz", "belege", "grundlage", "kredit"}
+                "erkennen", "zweck", "schwankt", "notiz", "belege", "grundlage", "kredit", "versicherung"}
+VERSICHERUNG_KEYS = {"sparte", "anbieter", "nummer", "leistung", "prio", "steuer", "stand", "link", "ablauf",
+                     "kuendigung", "verlauf", "notizen", "deckt"}
+RISIKO_KEYS = {"bezeichnung", "bereich", "wahrscheinlichkeit", "tragweite", "selbst", "notiz"}
 
 
 def zyklus_monate(z) -> int:
@@ -119,6 +140,7 @@ class Zeile:
     bis: str = ""
     kredit: str = ""            # the loan (haushalt.kredite) whose rate this is
     schwankt: bool = False      # the amount varies (a dynamic tariff, by use): its bookings are not held to it
+    versicherung: dict = None   # an insurance: what it covers (taxde/haushalt.py, _versicherung)
     tilgung_monatlich: D = D("0")                 # of monatlich: the part that repays the loan (negative)
     ist: list = field(default_factory=list)       # the bookings found for it in the statements
 
@@ -131,6 +153,7 @@ class Haushalt:
     bauteile: list = field(default_factory=list)          # (reserve, sum per month of its parts, the reserve per month)
     vermoegen: list = field(default_factory=list)         # dicts
     anwartschaften: list = field(default_factory=list)    # dicts: pensions promised, per month
+    risiken: list = field(default_factory=list)           # dicts: what could happen, and how it is met
     kredite: list = field(default_factory=list)           # dicts with the projection
     freistellung: list = field(default_factory=list)      # dicts
     konten: list = field(default_factory=list)            # dicts: statements read, balances
@@ -191,7 +214,88 @@ def _zeile(p: dict, quelle: str, stand: tuple) -> Zeile:
     for m in (z.erkennen, z.zweck):
         if m:
             muster(m, f"haushalt.{quelle}: {name}")
+    if "versicherung" in p:
+        if quelle != "vertraege":
+            raise ValueError(f"haushalt.{quelle}: {name}: versicherung nur bei vertraege (der Beitrag ist der Vertrag)")
+        z.versicherung = _versicherung(p["versicherung"], name)
     return z
+
+
+def _versicherung(v, name: str) -> dict:
+    """What an insurance covers, beside its contract: the premium is the contract's `betrag` and `zyklus`, so it is
+    written once; here the provider, the number, the cover, the priority, how it counts in the return, the document
+    the figures come from, its end and notice, earlier premiums and notes."""
+    wo = f"haushalt.vertraege: {name}: versicherung"
+    if not isinstance(v, dict):
+        raise ValueError(f"{wo}: muss ein Block sein (sparte:, anbieter:, leistung: ...)")
+    unbekannt = set(v) - VERSICHERUNG_KEYS
+    if unbekannt:
+        raise ValueError(f"{wo}: unbekannte Angabe {', '.join(sorted(unbekannt))}")
+    if not str(v.get("sparte") or "").strip():
+        raise ValueError(f"{wo}: sparte fehlt (die Überschrift, unter der sie steht)")
+    out = {k: str(v[k]).strip() for k in ("sparte", "anbieter", "nummer", "leistung", "steuer", "stand", "link",
+                                          "kuendigung") if v.get(k) not in (None, "")}
+    if "prio" in v:
+        if not isinstance(v["prio"], int) or isinstance(v["prio"], bool) or v["prio"] < 1:
+            raise ValueError(f"{wo}: prio ist eine ganze Zahl ab 1 (1 = am wichtigsten)")
+        out["prio"] = v["prio"]
+    if v.get("ablauf"):
+        out["ablauf"] = text_monat(monat(v["ablauf"]))
+    if "verlauf" in v:
+        liste = v["verlauf"]
+        if not isinstance(liste, list) or any(not isinstance(x, dict) or set(x) != {"ab", "betrag"} for x in liste):
+            raise ValueError(f"{wo}: verlauf braucht eine Liste aus ab (Monat) und betrag")
+        out["verlauf"] = sorted(({"ab": text_monat(monat(x["ab"])), "betrag": cent(dec(x["betrag"]))} for x in liste),
+                                key=lambda x: x["ab"])
+    if "notizen" in v:
+        n = v["notizen"]
+        if not isinstance(n, list) or any(not isinstance(x, str) for x in n):
+            raise ValueError(f"{wo}: notizen ist eine Liste aus Text")
+        out["notizen"] = [x.strip() for x in n if x.strip()]
+    if "deckt" in v:
+        n = v["deckt"]
+        if not isinstance(n, list) or any(not isinstance(x, str) or not x.strip() for x in n):
+            raise ValueError(f"{wo}: deckt ist eine Liste aus Risiken (ihre bezeichnung unter risiken:)")
+        out["deckt"] = [x.strip() for x in n]
+    return out
+
+
+def _risiken(liste, h: "Haushalt") -> list:
+    """The risks of the household, each with how likely and how grave it is (1 to 5), and how it is met: covered by
+    the active contracts whose `versicherung: deckt:` names it, else carried on purpose (`selbst:`), else open."""
+    if not isinstance(liste, list):
+        raise ValueError("haushalt.risiken: eine Liste aus bezeichnung, bereich, wahrscheinlichkeit, tragweite")
+    out, namen = [], set()
+    for p in liste:
+        name = str((p or {}).get("bezeichnung") or "").strip() if isinstance(p, dict) else ""
+        if not name:
+            raise ValueError("haushalt.risiken: jedes Risiko braucht eine bezeichnung")
+        unbekannt = set(p) - RISIKO_KEYS
+        if unbekannt:
+            raise ValueError(f"haushalt.risiken: {name}: unbekannte Angabe {', '.join(sorted(unbekannt))}")
+        if name in namen:
+            raise ValueError(f"haushalt.risiken: {name} steht zweimal da")
+        namen.add(name)
+        if not str(p.get("bereich") or "").strip():
+            raise ValueError(f"haushalt.risiken: {name}: bereich fehlt (Gesundheit, Wohnen ...)")
+        for k in ("wahrscheinlichkeit", "tragweite"):
+            x = p.get(k)
+            if not isinstance(x, int) or isinstance(x, bool) or not 1 <= x <= 5:
+                raise ValueError(f"haushalt.risiken: {name}: {k} ist eine ganze Zahl von 1 bis 5")
+        out.append({"bezeichnung": name, "bereich": str(p["bereich"]).strip(),
+                    "wahrscheinlichkeit": p["wahrscheinlichkeit"], "tragweite": p["tragweite"],
+                    "selbst": str(p.get("selbst") or "").strip(), "notiz": str(p.get("notiz") or ""),
+                    "durch": [], "ruhend": []})
+    je = {r["bezeichnung"]: r for r in out}
+    for z in h.zeilen:
+        for name in (z.versicherung or {}).get("deckt", []):
+            if name not in je:
+                raise ValueError(f"haushalt.vertraege: {z.bezeichnung}: deckt {name!r}, das unter risiken: fehlt")
+            je[name]["durch" if z.aktiv else "ruhend"].append(z.bezeichnung)
+    for r in out:
+        r["status"] = "abgesichert" if r["durch"] else "selbst getragen" if r["selbst"] else "offen"
+        r["monatlich"] = cent(sum((z.monatlich for z in h.zeilen if z.aktiv and z.bezeichnung in r["durch"]), D("0")))
+    return out
 
 
 def _bauteile(p: dict, z: Zeile, h: Haushalt):
@@ -483,11 +587,14 @@ def haushalt(daten: dict, regeln, basis=None, abschnitte=(), pfad=None) -> Haush
     if not isinstance(d, dict):
         raise ValueError("haushalt: muss ein Block sein (vertraege:, schaetzungen:, vermoegen: ...)")
     unbekannt = set(d) - {"gruppen", "vertraege", "schaetzungen", "ruecklagen", "vermoegen", "anwartschaften", "kredite",
-                          "freistellungsauftraege", "konten", "regeln", "abgleich", "stand", "vorjahr", "wertpapiere"}
+                          "freistellungsauftraege", "konten", "regeln", "abgleich", "stand", "vorjahr", "wertpapiere",
+                          "risiken"}
     if unbekannt:
         raise ValueError(f"haushalt: unbekannte Angabe {', '.join(sorted(unbekannt))}")
     jahr = int(daten["jahr"])
     h = _plan_und_konten(d, basis, jahr)
+    if "risiken" in d or any((z.versicherung or {}).get("deckt") for z in h.zeilen):
+        h.risiken = _risiken(d.get("risiken") or [], h)
     if d.get("wertpapiere"):
         wertpapiere(d["wertpapiere"], basis, jahr, h)
     for p in d.get("kredite") or []:
@@ -567,6 +674,9 @@ def summen(h: Haushalt) -> dict:
         "vertraege": len([z for z in fest if z.aktiv]),
         "ruhend": len([z for z in h.zeilen if not z.aktiv]),
     }
+    versichert = [z for z in fest if z.aktiv and z.versicherung]
+    if versichert:      # the insurances in force: how many, and what they cost per month
+        out["versicherungen"] = {"anzahl": len(versichert), "monatlich": cent(sum((z.monatlich for z in versichert), D("0")))}
     je = {}
     for z in h.zeilen:
         if z.aktiv:
@@ -622,6 +732,8 @@ def anzeige(h: Haushalt) -> dict:
                     "monatlich_exakt": z.monatlich.quantize(D("0.000001")),   # for sums in the viewer: rounded only at the end
                     "zahlungsweg": z.zahlungsweg, "notiz": z.notiz, "grundlage": z.grundlage, "von": z.von, "bis": z.bis,
                     **({"kredit": z.kredit} if z.kredit else {}),
+                    **({"versicherung": z.versicherung} if z.versicherung else {}),
+                    **({"belege": list(z.belege)} if z.belege else {}),
                     "ist": {"anzahl": len(z.ist), "summe": sum((b.betrag for b in z.ist), D("0")),
                             "letzte": z.ist[-1].betrag if z.ist else None,
                             "letztes_datum": z.ist[-1].datum.isoformat() if z.ist else ""} if z.erkennen else None}
@@ -629,6 +741,7 @@ def anzeige(h: Haushalt) -> dict:
         "bauteile": h.bauteile,
         "vermoegen": h.vermoegen,
         **({"anwartschaften": h.anwartschaften} if h.anwartschaften else {}),
+        **({"risiken": h.risiken} if h.risiken else {}),
         "kredite": h.kredite,
         "freistellung": h.freistellung,
         "konten": h.konten,
