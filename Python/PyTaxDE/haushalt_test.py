@@ -395,7 +395,8 @@ class Versicherungen(unittest.TestCase):
          "versicherung": {"sparte": "Unfall", "deckt": ["Unfall"]}},
         {"bezeichnung": "Miete", "betrag": -700, "kategorie": "miete"}]
     RISIKEN = [
-        {"bezeichnung": "Schaden an Dritten", "bereich": "Haftung", "wahrscheinlichkeit": 2, "tragweite": 5},
+        {"bezeichnung": "Schaden an Dritten", "bereich": "Haftung", "wahrscheinlichkeit": 2, "tragweite": 5,
+         "produkt": "Privathaftpflicht", "empfehlung": "muss"},
         {"bezeichnung": "Einbruch", "bereich": "Wohnen", "wahrscheinlichkeit": 2, "tragweite": 3},
         {"bezeichnung": "Fahrrad gestohlen", "bereich": "Wohnen", "wahrscheinlichkeit": 3, "tragweite": 1,
          "selbst": "aus dem Ersparten"},
@@ -423,6 +424,9 @@ class Versicherungen(unittest.TestCase):
         self.assertEqual(r["Schaden an Dritten"]["monatlich"], D("-11.50"))
         self.assertEqual(r["Fahrrad gestohlen"]["status"], "selbst getragen")
         self.assertEqual((r["Unfall"]["status"], r["Unfall"]["ruhend"]), ("offen", ["Alte Unfall"]))
+        # the usual product and how much it is advised: optional, empty where not given
+        self.assertEqual((r["Schaden an Dritten"]["produkt"], r["Schaden an Dritten"]["empfehlung"]), ("Privathaftpflicht", "muss"))
+        self.assertEqual((r["Einbruch"]["produkt"], r["Einbruch"]["empfehlung"]), ("", ""))
         from taxde.haushalt import anzeige
         self.assertEqual(len(anzeige(h)["risiken"]), 4)
 
@@ -441,6 +445,7 @@ class Versicherungen(unittest.TestCase):
         r = lambda **x: {"risiken": [{"bezeichnung": "R", "bereich": "B", "wahrscheinlichkeit": 1, "tragweite": 1, **x}]}
         self.assertIn("tragweite ist eine ganze Zahl von 1 bis 5", fehler(r(tragweite=6)))
         self.assertIn("bereich fehlt", fehler(r(bereich="")))
+        self.assertIn("empfehlung ist muss, sollte, kann", fehler(r(empfehlung="unbedingt")))
         self.assertIn("steht zweimal da", fehler({"risiken": r()["risiken"] * 2}))
 
 
