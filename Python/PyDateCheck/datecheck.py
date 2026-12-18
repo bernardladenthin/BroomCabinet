@@ -139,6 +139,7 @@ class Hints:
     tolerance: int = 1
     undated_names: list[re.Pattern] = field(default_factory=list)
     renamed: dict[str, str] = field(default_factory=dict)
+    facts: dict = field(default_factory=dict)    # for people; no check reads them
 
 
 def _keys(entry, allowed: str, where: str) -> None:
@@ -184,14 +185,17 @@ def read_hints(path: str) -> Hints:
 
 def parse_hints(data: dict) -> Hints:
     _keys(data, "format note folderToleranceDays factoryDates ignoreFileDates folderNames skip cameras clockErrors clockRight "
-                "timelines exceptions", "hints")
+                "timelines exceptions facts", "hints")
     if data.get("format") != 1:
         raise HintsError('hints: "format": 1 is expected')
+    if not isinstance(data.get("facts", {}), dict):
+        raise HintsError("facts: an object is expected")
     h = Hints(skip=[s.strip("/") for s in data.get("skip", [])],
               factory={_day(d, "factoryDates", date.min)
                        for d in (*FACTORY_DATES, *data.get("factoryDates", []))},
               tolerance=data.get("folderToleranceDays", 1),
-              renamed={k.lower(): v for k, v in data.get("folderNames", {}).items()})
+              renamed={k.lower(): v for k, v in data.get("folderNames", {}).items()},
+              facts=data.get("facts", {}))
     try:
         h.undated_names = [re.compile(x, re.IGNORECASE) for x in data.get("ignoreFileDates", [])]
     except re.error as e:
