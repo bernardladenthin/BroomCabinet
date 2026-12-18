@@ -382,5 +382,67 @@ class Vermoegen(unittest.TestCase):
         self.assertIn("Vermögen Haus: Stand 01.10.2025 ist älter als das Jahr 2026", h.befunde)
 
 
+class Versicherungen(unittest.TestCase):
+    """An insurance is a contract with a `versicherung:` block; the risks are a map of what it covers."""
+    VERTRAEGE = [
+        {"bezeichnung": "Haftpflicht", "betrag": -60, "zyklus": "jährlich", "kategorie": "versicherung",
+         "versicherung": {"sparte": "Haftung", "anbieter": "Muster AG", "nummer": "1-2-3", "leistung": "10 Mio. €",
+                          "prio": 1, "ablauf": "2027-03", "verlauf": [{"ab": "2020-09", "betrag": -48}],
+                          "notizen": ["Kinder mitversichert", " "], "deckt": ["Schaden an Dritten"]}},
+        {"bezeichnung": "Hausrat", "betrag": -6.50, "kategorie": "versicherung",
+         "versicherung": {"sparte": "Wohnen", "deckt": ["Einbruch", "Schaden an Dritten"]}},
+        {"bezeichnung": "Alte Unfall", "betrag": -9, "kategorie": "versicherung", "bis": "2026-04",
+         "versicherung": {"sparte": "Unfall", "deckt": ["Unfall"]}},
+        {"bezeichnung": "Miete", "betrag": -700, "kategorie": "miete"}]
+    RISIKEN = [
+        {"bezeichnung": "Schaden an Dritten", "bereich": "Haftung", "wahrscheinlichkeit": 2, "tragweite": 5},
+        {"bezeichnung": "Einbruch", "bereich": "Wohnen", "wahrscheinlichkeit": 2, "tragweite": 3},
+        {"bezeichnung": "Fahrrad gestohlen", "bereich": "Wohnen", "wahrscheinlichkeit": 3, "tragweite": 1,
+         "selbst": "aus dem Ersparten"},
+        {"bezeichnung": "Unfall", "bereich": "Gesundheit", "wahrscheinlichkeit": 2, "tragweite": 4}]
+
+    def test_block_read_and_summed(self):
+        from taxde.haushalt import anzeige
+        h = hh({"vertraege": self.VERTRAEGE, "risiken": self.RISIKEN})
+        v = h.zeilen[0].versicherung
+        self.assertEqual((v["sparte"], v["prio"], v["ablauf"], v["notizen"]), ("Haftung", 1, "2027-03", ["Kinder mitversichert"]))
+        self.assertEqual(v["verlauf"], [{"ab": "2020-09", "betrag": D("-48.00")}])
+        self.assertIsNone(h.zeilen[3].versicherung)
+        # in force: Haftpflicht 5.00 and Hausrat 6.50 a month; the accident insurance ended in April
+        self.assertEqual(summen(h)["versicherungen"], {"anzahl": 2, "monatlich": D("-11.50")})
+        a = anzeige(h)
+        self.assertEqual(a["zeilen"][1]["versicherung"]["sparte"], "Wohnen")
+        self.assertNotIn("versicherung", a["zeilen"][3])
+        self.assertNotIn("versicherungen", summen(hh({"vertraege": self.VERTRAEGE[3:]})))
+
+    def test_risks_covered_carried_open(self):
+        h = hh({"vertraege": self.VERTRAEGE, "risiken": self.RISIKEN})
+        r = {x["bezeichnung"]: x for x in h.risiken}
+        self.assertEqual(r["Schaden an Dritten"]["status"], "abgesichert")
+        self.assertEqual(r["Schaden an Dritten"]["durch"], ["Haftpflicht", "Hausrat"])
+        self.assertEqual(r["Schaden an Dritten"]["monatlich"], D("-11.50"))
+        self.assertEqual(r["Fahrrad gestohlen"]["status"], "selbst getragen")
+        self.assertEqual((r["Unfall"]["status"], r["Unfall"]["ruhend"]), ("offen", ["Alte Unfall"]))
+        from taxde.haushalt import anzeige
+        self.assertEqual(len(anzeige(h)["risiken"]), 4)
+
+    def test_mistakes_are_named(self):
+        def fehler(block):
+            with self.assertRaises(ValueError) as c:
+                hh(block)
+            return str(c.exception)
+        v = lambda **x: {"vertraege": [{"bezeichnung": "V", "betrag": -1, "kategorie": "k", "versicherung": {"sparte": "S", **x}}]}
+        self.assertIn("unbekannte Angabe tarif", fehler(v(tarif="X")))
+        self.assertIn("sparte fehlt", fehler({"vertraege": [{"bezeichnung": "V", "betrag": -1, "kategorie": "k", "versicherung": {}}]}))
+        self.assertIn("prio", fehler(v(prio=0)))
+        self.assertIn("deckt 'Sturm', das unter risiken: fehlt", fehler(v(deckt=["Sturm"])))
+        self.assertIn("nur bei vertraege", fehler({"schaetzungen": [{"bezeichnung": "S", "betrag": -1, "kategorie": "k",
+                                                                      "grundlage": "g", "versicherung": {"sparte": "S"}}]}))
+        r = lambda **x: {"risiken": [{"bezeichnung": "R", "bereich": "B", "wahrscheinlichkeit": 1, "tragweite": 1, **x}]}
+        self.assertIn("tragweite ist eine ganze Zahl von 1 bis 5", fehler(r(tragweite=6)))
+        self.assertIn("bereich fehlt", fehler(r(bereich="")))
+        self.assertIn("steht zweimal da", fehler({"risiken": r()["risiken"] * 2}))
+
+
 if __name__ == "__main__":
     unittest.main()

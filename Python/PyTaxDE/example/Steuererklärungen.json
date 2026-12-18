@@ -1781,6 +1781,10 @@
           "bilanz": 1433.57,
           "vertraege": 7,
           "ruhend": 1,
+          "versicherungen": {
+            "anzahl": 1,
+            "monatlich": -6.95
+          },
           "je_kategorie": {
             "bausparen": -50,
             "gehalt": 3187.42,
@@ -2284,6 +2288,10 @@
             "bilanz": 1433.57,
             "vertraege": 7,
             "ruhend": 1,
+            "versicherungen": {
+              "anzahl": 1,
+              "monatlich": -6.95
+            },
             "je_kategorie": {
               "bausparen": -50,
               "gehalt": 3187.42,
@@ -2415,6 +2423,25 @@
               "grundlage": "",
               "von": "",
               "bis": "",
+              "versicherung": {
+                "sparte": "Wohnen",
+                "anbieter": "Muster Versicherung AG",
+                "nummer": "HR-0001",
+                "leistung": "65.000 € Versicherungssumme",
+                "kuendigung": "3 Monate vor Ablauf",
+                "prio": 2,
+                "ablauf": "2027-04",
+                "verlauf": [
+                  {
+                    "ab": "2024-04",
+                    "betrag": -79.2
+                  }
+                ],
+                "deckt": [
+                  "Einbruch",
+                  "Leitungswasser"
+                ]
+              },
               "ist": {
                 "anzahl": 1,
                 "summe": -83.4,
@@ -2582,6 +2609,72 @@
               "belege": [],
               "anfang": 1204.18,
               "veraenderung": 4879.73
+            }
+          ],
+          "risiken": [
+            {
+              "bezeichnung": "Einbruch",
+              "bereich": "Wohnen",
+              "wahrscheinlichkeit": 2,
+              "tragweite": 3,
+              "selbst": "",
+              "notiz": "",
+              "durch": [
+                "Hausratversicherung"
+              ],
+              "ruhend": [],
+              "status": "abgesichert",
+              "monatlich": -6.95
+            },
+            {
+              "bezeichnung": "Leitungswasser",
+              "bereich": "Wohnen",
+              "wahrscheinlichkeit": 2,
+              "tragweite": 3,
+              "selbst": "",
+              "notiz": "",
+              "durch": [
+                "Hausratversicherung"
+              ],
+              "ruhend": [],
+              "status": "abgesichert",
+              "monatlich": -6.95
+            },
+            {
+              "bezeichnung": "Fahrrad gestohlen",
+              "bereich": "Wohnen",
+              "wahrscheinlichkeit": 3,
+              "tragweite": 1,
+              "selbst": "aus dem Ersparten",
+              "notiz": "",
+              "durch": [],
+              "ruhend": [],
+              "status": "selbst getragen",
+              "monatlich": 0
+            },
+            {
+              "bezeichnung": "Schaden an Dritten",
+              "bereich": "Haftung",
+              "wahrscheinlichkeit": 2,
+              "tragweite": 5,
+              "selbst": "",
+              "notiz": "",
+              "durch": [],
+              "ruhend": [],
+              "status": "offen",
+              "monatlich": 0
+            },
+            {
+              "bezeichnung": "Berufsunfähigkeit",
+              "bereich": "Gesundheit",
+              "wahrscheinlichkeit": 2,
+              "tragweite": 5,
+              "selbst": "",
+              "notiz": "",
+              "durch": [],
+              "ruhend": [],
+              "status": "offen",
+              "monatlich": 0
             }
           ],
           "kredite": [

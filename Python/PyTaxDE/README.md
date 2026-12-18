@@ -400,6 +400,14 @@ haushalt:
     - {bezeichnung: Miete, betrag: -912.00, zyklus: monatlich, kategorie: miete, erkennen: "Hausverwaltung"}
     - {bezeichnung: Bausparvertrag, betrag: -50, kategorie: bausparen, art: sparen, erkennen: "Bausparkasse"}
     - {bezeichnung: Autokredit, betrag: -214.73, kategorie: kredit, kredit: Autokredit, erkennen: "Autobank"}
+    - {bezeichnung: Hausrat, betrag: -83.40, zyklus: jährlich, kategorie: versicherung, erkennen: "Muster Versicherung",
+       versicherung: {sparte: Wohnen, anbieter: Muster AG, nummer: "HR-1", leistung: "65.000 €", prio: 2,
+                      steuer: "", stand: "Schein 04/2026", ablauf: 2027-04, kuendigung: "3 Monate vor Ablauf",
+                      verlauf: [{ab: 2024-04, betrag: -79.20}], notizen: ["..."], deckt: [Einbruch]}}
+                                 # an insurance is a contract with what it covers: its premium is the contract's
+  risiken:                       # what could happen, 1 to 5 each; covered (an active contract deckt it), carried, or open
+    - {bezeichnung: Einbruch, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3}
+    - {bezeichnung: Fahrrad gestohlen, bereich: Wohnen, wahrscheinlichkeit: 3, tragweite: 1, selbst: "aus dem Ersparten"}
   schaetzungen:                  # where there is no contract, with where the figure comes from
     - {bezeichnung: Lebensmittel, betrag: -340, kategorie: lebensmittel, grundlage: "Schätzung"}
   ruecklagen:                    # value × yearly rate, optionally checked against a list of parts
