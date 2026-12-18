@@ -35,6 +35,7 @@ from .grenzen import TODO_BALD_TAGE
 from .rechner import Rechner, belege, belege_basis, laden, nach_kategorie
 from .todos import als_dict as todo_dict
 from .todos import sortiert as todos_sortiert
+from . import zipinhalt
 
 DATEI = "Steuererklärungen.json"
 KONFIG = "PyTaxDEConfig"            # optional subfolder for the JSON (and the private scripts, lists)
@@ -127,12 +128,12 @@ def _status(b) -> str:
 
 # ------------------------------------------------------------------ receipts with their files
 def belegstatus(angabe: str, basis: Path, ordner: Path) -> dict:
-    """A receipt as given, whether it exists, and the files it names (a folder or a pattern: its files),
-    each relative to the folder of the JSON."""
+    """A receipt as given, whether it exists, and the files it names (a folder or a pattern: its files; inside a zip
+    archive: see zipinhalt), each relative to the folder of the JSON."""
     if "*" in angabe or "?" in angabe:
         treffer = sorted(basis.glob(angabe))
     else:
-        treffer = [basis / angabe] if (basis / angabe).exists() else []
+        treffer = [basis / angabe] if (basis / angabe).exists() else zipinhalt.mitglieder(basis / angabe)
     dateien = []
     for t in treffer:
         if t.is_dir():

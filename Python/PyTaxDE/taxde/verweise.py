@@ -26,6 +26,8 @@ import os
 import re
 from pathlib import Path
 
+from . import zipinhalt
+
 ZAUN = re.compile(r"^\s*(```|~~~)")
 LINK = re.compile(r"!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
 REFERENZ = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>\n]*>|\S+)")
@@ -73,10 +75,10 @@ def _gibt_es(ziel: str, basis: Path) -> bool:
     if p.is_absolute() or re.match(r"^[A-Za-z]:/", z):
         if "*" in z or "?" in z:
             return any(Path(p.anchor).glob(str(p.relative_to(p.anchor))))
-        return p.exists()
+        return zipinhalt.gibt_es(p)
     if "*" in z or "?" in z:
         return any(basis.glob(z.rstrip("/")))
-    return Path(os.path.normpath(basis / z)).exists()
+    return zipinhalt.gibt_es(Path(os.path.normpath(basis / z)))
 
 
 def pfad_basis(md: Path) -> Path:

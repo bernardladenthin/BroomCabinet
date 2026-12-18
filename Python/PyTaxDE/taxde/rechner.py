@@ -22,6 +22,7 @@ from .arbeitstage import arbeitstage, aus_kalender
 from .posten import berechne, cent, dec, entfernungspauschale, euro_ab, euro_auf, fmt, studie_posten
 from .regeln import regeln as regeln_fuer
 from .todos import lesen as todos_lesen
+from . import zipinhalt
 
 
 @dataclass
@@ -648,7 +649,7 @@ def belege_basis(pfad, daten=None) -> Path:
 
 
 def belege_pruefen(pfad, basis=None) -> list:
-    """Checks every receipt relative to belege_basis() (or `basis`); * and ? are allowed.
+    """Checks every receipt relative to belege_basis() (or `basis`); * and ? are allowed, a path into a zip archive too.
     Returns (where, receipt) for every receipt that was not found."""
     pfad = Path(pfad)
     daten = laden(pfad)
@@ -658,7 +659,7 @@ def belege_pruefen(pfad, basis=None) -> list:
         if "*" in b or "?" in b:
             ok = any(basis.glob(b))
         else:
-            ok = (basis / b).exists()
+            ok = zipinhalt.gibt_es(basis / b)
         if not ok:
             fehlt.append((stelle, b))
     return fehlt

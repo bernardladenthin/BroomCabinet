@@ -29,6 +29,7 @@ from urllib.parse import urlparse
 from .ergebnis import als_json
 from .gesamt import bauen, datei as gesamtdatei
 from .geschaeftsbericht import vorhandene
+from . import zipinhalt
 
 VIEWER = Path(__file__).with_name("viewer.html")
 BIBLIOTHEKEN = {"/echarts.min.js": "text/javascript; charset=utf-8", "/tabulator.min.js": "text/javascript; charset=utf-8",
@@ -95,9 +96,10 @@ def server(ordner, port=0):
                 n = int(pfad[7:])
                 if n < len(self.server.dateien):
                     datei = (ordner / self.server.dateien[n]).resolve()
-                    if datei.is_file():
+                    inhalt = datei.read_bytes() if datei.is_file() else zipinhalt.lesen(datei)    # or out of an archive
+                    if inhalt is not None:
                         typ = mimetypes.guess_type(datei.name)[0] or "application/octet-stream"
-                        return self._senden(200, datei.read_bytes(), typ)
+                        return self._senden(200, inhalt, typ)
             self._senden(404, json.dumps({"fehler": "nicht gefunden"}).encode(), "application/json")
 
         def log_message(self, *args):          # quiet: the terminal shows the address, not every request

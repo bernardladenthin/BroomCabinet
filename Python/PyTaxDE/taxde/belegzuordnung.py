@@ -18,6 +18,7 @@ certain or it is not written. The booking then shows its receipts in the viewer,
 import re
 from pathlib import Path
 
+from . import zipinhalt
 from .posten import als_liste, cent, datum, muster
 
 DATEI = "Belege zu Buchungen.yaml"
@@ -34,7 +35,7 @@ def _dateien(basis: Path, name: str) -> list:
     p = basis / name
     if p.is_dir():
         return sorted(x for x in p.rglob("*") if x.is_file() and x.name.lower() not in NICHT)
-    return [p] if p.is_file() else []
+    return [p] if p.is_file() else zipinhalt.mitglieder(p)
 
 
 def zuordnen(ordner, buchungen: list, rel):

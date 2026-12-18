@@ -33,6 +33,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/arbeitstage.py` | working days in Berlin, to check office and home-office days |
 | `taxde/regelmaessig.py` | `--regelmaessig`: receipts and debits that have to come again and again, and which are missing |
 | `taxde/belegzuordnung.py` | `Belege zu Buchungen.yaml`: which receipt belongs to which single purchase |
+| `taxde/zipinhalt.py` | a receipt inside a zip archive, found, checked and served without unpacking it |
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
@@ -50,6 +51,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
 | `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `belegzuordnung_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
 | `amtlich_test.py` | ELSTER's documents in invented texts, line by line |
+| `zipinhalt_test.py` | receipts inside a zip archive: found, given to a booking, checked and served |
 | `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
 | `belegquote_test.py` | receipts found by amount, day and word; the sample |
 | `fehlerprobe_test.py` | planted errors, unusual categories, the household's part of the self-test |
@@ -604,6 +606,15 @@ relative to the YAML file, and every `belege:` entry keeps its path relative to 
 ```yaml
 jahr: 2025
 belege_ordner: "../2025 Steuererklärung"
+```
+
+A receipt may lie inside a zip archive, such as a shop's data export, without being unpacked: a path
+that runs through a file ending in `.zip` names a file in it, or a folder in it with every file below.
+It is checked like any other receipt, and the viewer opens it out of the archive. Patterns (`*`, `?`)
+look at files outside archives only.
+
+```yaml
+belege: ["Rechnungen/Shop/2026-12-18 Export/Alle Daten.zip/Bestellungen/Bestellverlauf.csv"]
 ```
 
 A note in Markdown beside the YAML (`Steuererklärung 2025.md`: what was filed, what lies where) is
