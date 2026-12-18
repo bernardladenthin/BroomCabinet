@@ -400,25 +400,64 @@ function linien({ kategorien, reihen, hoehe = 250 }) {
   }, hoehe);
 }
 /* the risks of one area as circles: how likely (x) against how grave (y), 1 to 5; the status in colour and in the
-   tooltip's words; circles on the same spot are set apart a little */
+   tooltip's words; circles on the same spot are set apart a little. Behind them, large and faint, the usual product
+   for those risks (`produkt:`), one ellipse around all its circles, tinted by how much it is advised (`empfehlung:`) */
 const RISIKOFARBE = { abgesichert: "var(--ok)", "selbst getragen": "var(--warn)", offen: "var(--cap)" };
-function risikokarte(risiken, hoehe = 230) {
+const EMPFEHLUNG = { muss: ["var(--cap)", "unverzichtbar"], sollte: ["var(--warn)", "sinnvoll"], kann: ["var(--ok)", "kann man haben"] };
+function risikokarte(risiken, hoehe = 400) {
   return platzhalter(() => {
     const g = grundlage(), je = {};
     const punkte = risiken.map(r => {
       const k = `${r.wahrscheinlichkeit}/${r.tragweite}`, n = je[k] = (je[k] || 0) + 1;
       const w = (n - 1) * 2.1;                                  /* a spiral around the spot */
-      return { value: [r.wahrscheinlichkeit + 0.13 * Math.sqrt(n - 1) * Math.cos(w), r.tragweite + 0.13 * Math.sqrt(n - 1) * Math.sin(w)], r,
+      return { value: [r.wahrscheinlichkeit + 0.24 * Math.sqrt(n - 1) * Math.cos(w), r.tragweite + 0.24 * Math.sqrt(n - 1) * Math.sin(w)], r,
         itemStyle: { color: farbwert(RISIKOFARBE[r.status]), borderColor: g.t.surface, borderWidth: 2 } };
     });
+    /* one ellipse per product: around its circles with a margin, in axis units; the strongest advice of its risks */
+    const produkte = new Map();
+    punkte.forEach(p => { const r = p.r, name = r.produkt || (r.empfehlung ? r.bezeichnung : "");
+      if (!name) return;
+      const e = produkte.get(name) || { name, punkte: [], risiken: [], rang: 9 };
+      e.punkte.push(p.value); e.risiken.push(r.bezeichnung);
+      if (r.empfehlung) e.rang = Math.min(e.rang, Object.keys(EMPFEHLUNG).indexOf(r.empfehlung));
+      produkte.set(name, e); });
+    const rand = 0.75, flaechen = [...produkte.values()].map(e => {
+      const xs = e.punkte.map(v => v[0]), ys = e.punkte.map(v => v[1]);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const art = Object.keys(EMPFEHLUNG)[e.rang];
+      return { ...e, art, value: [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 * 1.2 + rand, (y1 - y0) / 2 * 1.2 + rand] };
+    }).sort((a, b) => b.value[2] * b.value[3] - a.value[2] * a.value[3]);     /* the big ones furthest back */
+    /* the names: above the ellipse if free, else below it, else further down; never over another name */
+    let belegt = [];
+    const frei = (x, y, b) => !belegt.some(q => Math.abs(q[0] - x) < (q[2] + b) / 2 + 4 && Math.abs(q[1] - y) < 14);
+    const ellipse = (params, api) => {
+      if (params.dataIndex === 0) belegt = [];
+      const [cx, cy, rx, ry] = [0, 1, 2, 3].map(i => api.value(i)), e = flaechen[params.dataIndex];
+      const f = farbwert(e.art ? EMPFEHLUNG[e.art][0] : "var(--muted)");
+      const rand_ = Array.from({ length: 72 }, (_, i) => { const w = i / 72 * 2 * Math.PI; return api.coord([cx + rx * Math.cos(w), cy + ry * Math.sin(w)]); });
+      const oben = api.coord([cx, cy + ry]), unten = api.coord([cx, cy - ry]), b = e.name.length * 6;
+      let ort = [oben[0], oben[1] + 3];
+      for (const y of [oben[1] + 3, unten[1] - 16, ...Array.from({ length: 8 }, (_, i) => oben[1] + 17 + 14 * i)])
+        if (frei(ort[0], y, b)) { ort = [ort[0], y]; break; }
+      belegt.push([ort[0], ort[1], b]);
+      return { type: "group", children: [
+        { type: "polygon", shape: { points: rand_ }, style: { fill: f, fillOpacity: 0.13, stroke: f, strokeOpacity: 0.5, lineWidth: 1 } },
+        { type: "text", x: ort[0], y: ort[1], silent: true,
+          style: { text: e.name, fill: g.t.muted, stroke: g.t.surface, lineWidth: 3, font: "11px sans-serif", align: "center", verticalAlign: "top" } }] };
+    };
     const achse = name => ({ type: "value", min: 0, max: 6, interval: 1, name, nameLocation: "middle", nameGap: 26,
       nameTextStyle: { color: g.t.muted, fontSize: 11 }, ...g.achse, axisLabel: { ...g.achse.axisLabel, formatter: v => v >= 1 && v <= 5 ? v : "" } });
     return { animation: false, grid: { left: 44, right: 12, top: 10, bottom: 40 },
-      tooltip: { ...g.tooltip, trigger: "item", formatter: p => { const r = p.data.r;
+      tooltip: { ...g.tooltip, trigger: "item", formatter: p => {
+        if (p.seriesType === "custom") { const e = flaechen[p.dataIndex];
+          return `<b>${esc(e.name)}</b>${e.art ? `<br>${esc(EMPFEHLUNG[e.art][1])} (${esc(e.art)})` : ""}<br>für: ${esc(e.risiken.join(", "))}`; }
+        const r = p.data.r;
         return `<b>${esc(r.bezeichnung)}</b><br>${esc(r.status)}${r.durch.length ? `: ${esc(r.durch.join(", "))}` : r.selbst ? `: ${esc(r.selbst)}` : ""}` +
-          `<br>Wahrscheinlichkeit ${r.wahrscheinlichkeit} · Tragweite ${r.tragweite}${r.ruhend.length ? `<br>ruhend: ${esc(r.ruhend.join(", "))}` : ""}`; } },
+          `<br>Wahrscheinlichkeit ${r.wahrscheinlichkeit} · Tragweite ${r.tragweite}${r.produkt ? `<br>üblich: ${esc(r.produkt)}${r.empfehlung ? ` (${esc(r.empfehlung)})` : ""}` : ""}` +
+          `${r.ruhend.length ? `<br>ruhend: ${esc(r.ruhend.join(", "))}` : ""}`; } },
       xAxis: achse("Wahrscheinlichkeit"), yAxis: achse("Tragweite"),
-      series: [{ type: "scatter", symbolSize: 16, data: punkte }] };
+      series: [{ type: "custom", renderItem: ellipse, data: flaechen.map(e => e.value), encode: { x: 0, y: 1 }, clip: true, z: 1 },
+               { type: "scatter", symbolSize: 22, data: punkte, z: 3 }] };
   }, hoehe);
 }
 function legende(eintraege) {
@@ -777,10 +816,12 @@ function render() {
       h += falt(`Risiken: ${zahl_("abgesichert")} abgesichert, ${zahl_("selbst getragen")} selbst getragen, ${zahl_("offen")} offen`,
         `<p class="sub">Je Bereich: wie wahrscheinlich (rechts: eher) gegen wie schwer (oben: schwerer), je 1 bis 5. Abgesichert heißt: ein laufender Vertrag deckt es.</p>` +
         legende(Object.entries(RISIKOFARBE)) +
+        (rs.some(r => r.empfehlung) ? `<p class="sub">Hinterlegt, groß und blass: das übliche Produkt für diese Risiken, gefärbt nach Empfehlung.</p>` +
+          legende(Object.values(EMPFEHLUNG).map(([f, n]) => [n, `color-mix(in srgb, ${f} 30%, transparent)`])) : "") +
         `<div class="cards">${bereiche.map(b => { const x = rs.filter(r => r.bereich === b);
           return `<div class="card"><h3>${esc(b)} <span class="sub">${x.filter(r => r.status === "abgesichert").length} von ${x.length} abgesichert</span></h3>${risikokarte(x)}</div>`; }).join("")}</div>` +
         raster(rs.map(r => ({ ...r, durch_: r.durch.join(", ") || r.selbst, ruhend_: r.ruhend.join(", ") })), [sp.text("Risiko", "bezeichnung", 240), sp.liste("Bereich", "bereich"),
-          sp.liste("Status", "status"), sp.zahl("Wahrsch.", "wahrscheinlichkeit"), sp.zahl("Tragweite", "tragweite"), sp.text("durch", "durch_", 300),
+          sp.liste("Status", "status"), sp.zahl("Wahrsch.", "wahrscheinlichkeit"), sp.zahl("Tragweite", "tragweite"), sp.text("durch", "durch_", 300), sp.liste("übliches Produkt", "produkt"), sp.liste("Empfehlung", "empfehlung"),
           sp.geld("monatlich", "monatlich", false), sp.text("ruhend", "ruhend_", 160), sp.text("Notiz", "notiz", 260)],
           { gruppen: [["bereich", "Bereich"], ["status", "Status"]], initialSort: [{ column: "tragweite", dir: "desc" }] }), true);
     }

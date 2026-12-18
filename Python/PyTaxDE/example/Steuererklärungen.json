@@ -2619,6 +2619,8 @@
               "tragweite": 3,
               "selbst": "",
               "notiz": "",
+              "produkt": "Hausrat",
+              "empfehlung": "sollte",
               "durch": [
                 "Hausratversicherung"
               ],
@@ -2633,6 +2635,8 @@
               "tragweite": 3,
               "selbst": "",
               "notiz": "",
+              "produkt": "Hausrat",
+              "empfehlung": "sollte",
               "durch": [
                 "Hausratversicherung"
               ],
@@ -2647,6 +2651,8 @@
               "tragweite": 1,
               "selbst": "aus dem Ersparten",
               "notiz": "",
+              "produkt": "",
+              "empfehlung": "",
               "durch": [],
               "ruhend": [],
               "status": "selbst getragen",
@@ -2659,6 +2665,8 @@
               "tragweite": 5,
               "selbst": "",
               "notiz": "",
+              "produkt": "Privathaftpflicht",
+              "empfehlung": "muss",
               "durch": [],
               "ruhend": [],
               "status": "offen",
@@ -2671,6 +2679,8 @@
               "tragweite": 5,
               "selbst": "",
               "notiz": "",
+              "produkt": "Berufsunfähigkeitsversicherung",
+              "empfehlung": "muss",
               "durch": [],
               "ruhend": [],
               "status": "offen",

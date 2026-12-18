@@ -406,7 +406,8 @@ haushalt:
                       verlauf: [{ab: 2024-04, betrag: -79.20}], notizen: ["..."], deckt: [Einbruch]}}
                                  # an insurance is a contract with what it covers: its premium is the contract's
   risiken:                       # what could happen, 1 to 5 each; covered (an active contract deckt it), carried, or open
-    - {bezeichnung: Einbruch, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3}
+    - {bezeichnung: Einbruch, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3,
+       produkt: Hausrat, empfehlung: sollte}   # optional: the usual product, advised muss/sollte/kann -- drawn behind
     - {bezeichnung: Fahrrad gestohlen, bereich: Wohnen, wahrscheinlichkeit: 3, tragweite: 1, selbst: "aus dem Ersparten"}
   schaetzungen:                  # where there is no contract, with where the figure comes from
     - {bezeichnung: Lebensmittel, betrag: -340, kategorie: lebensmittel, grundlage: "Schätzung"}

@@ -100,11 +100,11 @@ haushalt:
     - {bezeichnung: "Fitnessstudio", betrag: -29.90, zyklus: monatlich, kategorie: freizeit, bis: 2026-03,
        notiz: "gekündigt zum März"}
   risiken:                       # what could happen: covered by a contract's `versicherung: deckt:`, carried, or open
-    - {bezeichnung: Einbruch, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3}
-    - {bezeichnung: Leitungswasser, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3}
+    - {bezeichnung: Einbruch, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3, produkt: Hausrat, empfehlung: sollte}
+    - {bezeichnung: Leitungswasser, bereich: Wohnen, wahrscheinlichkeit: 2, tragweite: 3, produkt: Hausrat, empfehlung: sollte}
     - {bezeichnung: Fahrrad gestohlen, bereich: Wohnen, wahrscheinlichkeit: 3, tragweite: 1, selbst: "aus dem Ersparten"}
-    - {bezeichnung: Schaden an Dritten, bereich: Haftung, wahrscheinlichkeit: 2, tragweite: 5}
-    - {bezeichnung: Berufsunfähigkeit, bereich: Gesundheit, wahrscheinlichkeit: 2, tragweite: 5}
+    - {bezeichnung: Schaden an Dritten, bereich: Haftung, wahrscheinlichkeit: 2, tragweite: 5, produkt: Privathaftpflicht, empfehlung: muss}
+    - {bezeichnung: Berufsunfähigkeit, bereich: Gesundheit, wahrscheinlichkeit: 2, tragweite: 5, produkt: Berufsunfähigkeitsversicherung, empfehlung: muss}
   schaetzungen:
     - {bezeichnung: "Lebensmittel", betrag: -340.00, zyklus: monatlich, kategorie: lebensmittel, grundlage: "Schätzung"}
   ruecklagen:

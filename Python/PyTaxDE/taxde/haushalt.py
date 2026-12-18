@@ -36,10 +36,12 @@ year, and so the two can be checked against each other.
             notizen: ["Kinder bis 18 mitversichert"]
             deckt: [Haftung gegenüber Dritten]       # the risks (risiken:) it covers
       risiken:            # what could happen, covered or not: the map of the insurances
-        - {bezeichnung: Haftung gegenüber Dritten, bereich: Haftung, wahrscheinlichkeit: 2, tragweite: 5}
+        - {bezeichnung: Haftung gegenüber Dritten, bereich: Haftung, wahrscheinlichkeit: 2, tragweite: 5,
+           produkt: Privathaftpflicht, empfehlung: muss}
         - {bezeichnung: Fahrrad gestohlen, bereich: Wohnen, wahrscheinlichkeit: 3, tragweite: 1, selbst: "aus dem Ersparten"}
                                   # 1 to 5 each; covered by an active contract whose versicherung deckt it, else
-                                  # carried on purpose (selbst: how), else open
+                                  # carried on purpose (selbst: how), else open; optional: the usual product for it
+                                  # and how much it is advised (muss, sollte, kann) -- drawn behind the circles
       schaetzungen:     # the plan where there is no contract: like a contract, plus `grundlage:` (required)
       ruecklagen:         # a reserve from a value and a yearly rate, optionally checked against a list of parts
         - {bezeichnung: Instandhaltung, wert: 300000, satz: 0.02, kategorie: haus,
@@ -101,7 +103,8 @@ VERTRAG_KEYS = {"bezeichnung", "betrag", "zyklus", "kategorie", "zahlungsweg", "
                 "erkennen", "zweck", "schwankt", "notiz", "belege", "grundlage", "kredit", "versicherung"}
 VERSICHERUNG_KEYS = {"sparte", "anbieter", "nummer", "leistung", "prio", "steuer", "stand", "link", "ablauf",
                      "kuendigung", "verlauf", "notizen", "deckt"}
-RISIKO_KEYS = {"bezeichnung", "bereich", "wahrscheinlichkeit", "tragweite", "selbst", "notiz"}
+RISIKO_KEYS = {"bezeichnung", "bereich", "wahrscheinlichkeit", "tragweite", "selbst", "notiz", "produkt", "empfehlung"}
+EMPFEHLUNGEN = ("muss", "sollte", "kann")     # how much the usual product for a risk is advised, strongest first
 
 
 def zyklus_monate(z) -> int:
@@ -282,9 +285,13 @@ def _risiken(liste, h: "Haushalt") -> list:
             x = p.get(k)
             if not isinstance(x, int) or isinstance(x, bool) or not 1 <= x <= 5:
                 raise ValueError(f"haushalt.risiken: {name}: {k} ist eine ganze Zahl von 1 bis 5")
+        empfehlung = str(p.get("empfehlung") or "").strip()
+        if empfehlung and empfehlung not in EMPFEHLUNGEN:
+            raise ValueError(f"haushalt.risiken: {name}: empfehlung ist {', '.join(EMPFEHLUNGEN)}")
         out.append({"bezeichnung": name, "bereich": str(p["bereich"]).strip(),
                     "wahrscheinlichkeit": p["wahrscheinlichkeit"], "tragweite": p["tragweite"],
                     "selbst": str(p.get("selbst") or "").strip(), "notiz": str(p.get("notiz") or ""),
+                    "produkt": str(p.get("produkt") or "").strip(), "empfehlung": empfehlung,
                     "durch": [], "ruhend": []})
     je = {r["bezeichnung"]: r for r in out}
     for z in h.zeilen:
