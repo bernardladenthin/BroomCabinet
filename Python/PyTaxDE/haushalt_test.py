@@ -435,14 +435,20 @@ class Versicherungen(unittest.TestCase):
             with self.assertRaises(ValueError) as c:
                 hh(block)
             return str(c.exception)
-        v = lambda **x: {"vertraege": [{"bezeichnung": "V", "betrag": -1, "kategorie": "k", "versicherung": {"sparte": "S", **x}}]}
+
+        def v(**x):
+            return {"vertraege": [{"bezeichnung": "V", "betrag": -1, "kategorie": "k", "versicherung": {"sparte": "S", **x}}]}
+
         self.assertIn("unbekannte Angabe tarif", fehler(v(tarif="X")))
         self.assertIn("sparte fehlt", fehler({"vertraege": [{"bezeichnung": "V", "betrag": -1, "kategorie": "k", "versicherung": {}}]}))
         self.assertIn("prio", fehler(v(prio=0)))
         self.assertIn("deckt 'Sturm', das unter risiken: fehlt", fehler(v(deckt=["Sturm"])))
         self.assertIn("nur bei vertraege", fehler({"schaetzungen": [{"bezeichnung": "S", "betrag": -1, "kategorie": "k",
                                                                       "grundlage": "g", "versicherung": {"sparte": "S"}}]}))
-        r = lambda **x: {"risiken": [{"bezeichnung": "R", "bereich": "B", "wahrscheinlichkeit": 1, "tragweite": 1, **x}]}
+
+        def r(**x):
+            return {"risiken": [{"bezeichnung": "R", "bereich": "B", "wahrscheinlichkeit": 1, "tragweite": 1, **x}]}
+
         self.assertIn("tragweite ist eine ganze Zahl von 1 bis 5", fehler(r(tragweite=6)))
         self.assertIn("bereich fehlt", fehler(r(bereich="")))
         self.assertIn("empfehlung ist muss, sollte, kann", fehler(r(empfehlung="unbedingt")))

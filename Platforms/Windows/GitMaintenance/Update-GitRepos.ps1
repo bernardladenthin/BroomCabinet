@@ -11,6 +11,7 @@
 # With -SyncForks, before step 1: fast-forward the default branch of your GitHub forks to
 # the repository they were forked from (needs the GitHub CLI, gh).
 # Usage: Update-GitRepos.ps1 [-Root <folder>] [-MaxDepth <n>] [-SyncForks] [-WhatIf]
+# Exit code: 0 = all repositories done, 1 = at least one had an error (or the run was not possible).
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -106,7 +107,7 @@ if ($SyncForks) {
     if ($LASTEXITCODE -ne 0) { throw '-SyncForks: gh is not logged in to github.com (gh auth login).' }
 }
 
-$Root   = (Resolve-Path -LiteralPath $Root).Path
+$Root   = (Resolve-Path -LiteralPath $Root -ErrorAction Stop).Path
 $failed = @()
 $gone   = @()
 $diverged = @()
@@ -210,3 +211,4 @@ if ($gone) {
     Write-Host 'Upstream gone (not deleted - check the merge, then git branch -D):' -ForegroundColor Yellow
     $gone | ForEach-Object { Write-Host "  $_" }
 }
+if ($failed) { exit 1 }
