@@ -23,7 +23,7 @@ A block has two parts:
                write, never compared, so rewording a lever raises no alarm
 Across all returns, `uebergreifend` holds the time series and the clusters: for every kind of cost or
 deduction its value per year against that year's cap (or the threshold from which it counts), so the
-viewer shows what is used up and what is not.
+viewer shows what is used up and what is not; and `prognose`, where a household asks for one (taxde/prognose.py).
 """
 import os
 from decimal import Decimal as D
@@ -35,7 +35,7 @@ from .grenzen import TODO_BALD_TAGE
 from .rechner import Rechner, belege, belege_basis, laden, nach_kategorie
 from .todos import als_dict as todo_dict
 from .todos import sortiert as todos_sortiert
-from . import zipinhalt
+from . import prognose, zipinhalt
 
 DATEI = "Steuererklärungen.json"
 KONFIG = "PyTaxDEConfig"            # optional subfolder for the JSON (and the private scripts, lists)
@@ -329,6 +329,7 @@ def uebergreifend(bloecke: dict) -> dict:
     reihe.sort(key=lambda z: (z["jahr"], z["quelle"]))
     mit = [z for z in reihe if "erstattung" in z]
     return {
+        **_prognose(bloecke),
         "zeitreihe": reihe,
         "summen": {"jahre": len(reihe), "festgesetzt": sum((z["festgesetzt"] for z in mit), D("0")),
                    "erstattung": sum((z["erstattung"] for z in mit), D("0"))},
@@ -341,6 +342,25 @@ def uebergreifend(bloecke: dict) -> dict:
                                               x["jahr"], x["quelle"])),
         "todo_bald_tage": TODO_BALD_TAGE,
     }
+
+
+def _prognose(bloecke: dict) -> dict:
+    """The forecast of the net worth (taxde/prognose.py), as the newest household that asks for one wants it, from
+    the years whose bookings reach December; a year only prepared may ask for it, it does not count."""
+    je_jahr, konfig = {}, None
+    for b in bloecke.values():
+        h = (b.get("anzeige") or {}).get("haushalt")
+        if not h:
+            continue
+        jahr = int(b["anzeige"]["jahr"])
+        if h.get("prognose") and (konfig is None or jahr >= konfig[0]):
+            konfig = (jahr, h["prognose"])
+        ist = h["summen"].get("ist")
+        if prognose.zaehlt(jahr, ist):
+            je_jahr[jahr] = {"jahr": jahr, "netto": h["summen"]["vermoegen"]["netto"], "ersparnis": ist["ersparnis"]}
+    if konfig is None:
+        return {}
+    return {"prognose": prognose.rechnen([je_jahr[j] for j in sorted(je_jahr)], konfig[1])}
 
 
 def bauen(ordner, nur=None, alt=None) -> dict:

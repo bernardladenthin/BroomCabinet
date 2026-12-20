@@ -36,6 +36,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/zipinhalt.py` | a receipt inside a zip archive, found, checked and served without unpacking it |
 | `taxde/buchfuehrung.py` | the households of all years as one set of double-entry books |
 | `taxde/wertkurve.py` | what a car is worth by the usual curve of depreciation, forwards and backwards |
+| `taxde/prognose.py` | `prognose:` of a household: the net worth carried on in straight lines, for the viewer only |
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
 | `taxde/amtlich.py` | `--amtlich`: the tax office's calculation, read from ELSTER's PDF files, against the return |
 | `taxde/export_z3.py` | `--z3`: the books and returns as tables with `index.xml`, as a tax auditor takes them over |
@@ -49,7 +50,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde_test.py` | the rules one by one, every expected figure worked out in a comment |
 | `examples_test.py` | the three examples end to end, against a calculation by hand made without this library |
 | `familie_test.py` | children, Progressionsvorbehalt, church tax, spouses assessed separately, capital income: fictitious figures, worked out by hand |
-| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `regelmaessig_test.py`, `belegzuordnung_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
+| `haushalt_test.py`, `wertpapiere_test.py`, `todos_test.py`, `prognose_test.py`, `regelmaessig_test.py`, `belegzuordnung_test.py`, `export_test.py`, `geschaeftsbericht_test.py` | the household with its accounts, securities, todos, regular receipts and exported books: fictitious contracts, statements and files |
 | `amtlich_test.py` | ELSTER's documents in invented texts, line by line |
 | `zipinhalt_test.py` | receipts inside a zip archive: found, given to a booking, checked and served |
 | `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
@@ -430,6 +431,12 @@ haushalt:
                                  # betrag and geschaetzt: the value on the day of stand, or of the sale, reckoned
                                  # from this known one by the usual curve (taxde/wertkurve.py)
   vorjahr: "Steuererklärung 2025.yaml"   # what is not valued again this year comes from there (kept once)
+  prognose:                      # straight lines of the net worth into later years: shown in the viewer, never
+    bis: 2040                    # exported or compared. From the last year whose bookings reach December; the newest
+    linien:                      # household that has the block decides (taxde/prognose.py)
+      - {bezeichnung: "Ersparnis der letzten drei Jahre", methode: ersparnis, jahre: 3}   # mean saving a year
+      - {bezeichnung: "Trend aller Jahre", methode: trend}                                # slope of the net worth
+      - {bezeichnung: "Eigene Annahme", methode: betrag, je_jahr: 12000}                  # an own figure
   anwartschaften:                # pensions promised, per month; shown with their receipts, not part of the wealth
     - {bezeichnung: Gesetzliche Rente, stand: 2026-02-14, erreicht: 820.15, hochgerechnet: 2210.40, ab: 2045-02}
   freistellungsauftraege:

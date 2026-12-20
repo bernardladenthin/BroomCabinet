@@ -395,8 +395,8 @@ function linien({ kategorien, reihen, hoehe = 250 }) {
       tooltip: { ...g.tooltip, trigger: "axis", valueFormatter: v => euro(v) },
       xAxis: { type: "category", data: kategorien, boundaryGap: false, ...g.achse, splitLine: { show: false } },
       yAxis: { type: "value", ...g.achse, axisLabel: { ...g.achse.axisLabel, formatter: kurzzahl } },
-      series: reihen.map((r, j) => ({ name: r.name, type: "line", data: r.werte, connectNulls: false, symbolSize: 8,
-        lineStyle: { width: 2, color: farbwert(farbe(j)) }, itemStyle: { color: farbwert(farbe(j)), borderColor: g.t.surface, borderWidth: 2 } })) };
+      series: reihen.map((r, j) => ({ name: r.name, type: "line", data: r.werte, connectNulls: false, symbolSize: r.gestrichelt ? 4 : 8,
+        lineStyle: { width: 2, color: farbwert(farbe(j)), type: r.gestrichelt ? "dashed" : "solid" }, itemStyle: { color: farbwert(farbe(j)), borderColor: g.t.surface, borderWidth: 2 } })) };
   }, hoehe);
 }
 /* the risks of one area as circles: how likely (x) against how grave (y), 1 to 5; the status in colour and in the
@@ -796,6 +796,24 @@ function render() {
         summe: { name: "netto", werte: sv.map(v => v.netto) }, hoehe: 280 }) +
         legende([...typen.map((t, n) => [t.rest ? "übrige" : t.name, teilfarbe(t, n)]), ...(mitSchulden ? [["Schulden", "var(--cap)"]] : [])]) +
         `<p class="sub">Netto (Linie): ${hh.map(([, c], k) => `${c.anzeige.jahr}: ${euro(sv[k].netto)}`).join(" · ")}</p></div>`;
+    }
+
+    /* the forecast of the net worth (taxde/prognose.py): the years in the books as a solid line, the lines asked for dashed */
+    const pr = (D.uebergreifend || {}).prognose;
+    if (pr && hh.length) {
+      const mit = pr.linien.filter(l => l.werte.length), ohne = pr.linien.filter(l => !l.werte.length);
+      const ist = hh.filter(([, c]) => !pr.ab || c.anzeige.jahr <= pr.ab).map(([, c]) => [c.anzeige.jahr, c.anzeige.haushalt.summen.vermoegen.netto]);
+      const von = Math.min(...ist.map(x => x[0]), pr.ab ?? Infinity), jahre_p = [];
+      for (let j = von; j <= Math.max(pr.bis, pr.ab ?? von); j++) jahre_p.push(j);
+      h += `<div class="card"><h3>Prognose des Nettovermögens bis ${pr.bis}</h3><p class="sub">Keine Buchführung, nur eine gerade Fortschreibung: jede gestrichelte Linie beginnt beim Nettovermögen ${pr.ab ?? ""} und legt jedes Jahr denselben Betrag dazu. Ohne Zinsen, Inflation und Änderungen im Leben.</p>` +
+        (pr.hinweis ? `<p class="sub">${esc(pr.hinweis)}</p>` : "") +
+        (mit.length ? linien({ kategorien: jahre_p.map(String), hoehe: 300,
+          reihen: [{ name: "Nettovermögen", werte: jahre_p.map(j => (ist.find(x => x[0] === j) || [])[1] ?? null) },
+            ...mit.map(l => ({ name: l.bezeichnung, gestrichelt: true, werte: jahre_p.map(j => (l.werte.find(x => x.jahr === j) || {}).betrag ?? null) }))] }) +
+          legende([["Nettovermögen", farbe(0)], ...mit.map((l, n) => [l.bezeichnung, farbe(n + 1)])]) +
+          tabelle([["Linie"], ["je Jahr", "num"], ["Grundlage"], [`${pr.bis}`, "num"]], mit.map(l =>
+            `<tr><td>${esc(l.bezeichnung)}${l.notiz ? `<div class="sub">${esc(l.notiz)}</div>` : ""}</td><td class="num">${euro(l.je_jahr)}</td><td class="sub">${esc(l.grundlage)}</td><td class="num">${euro(l.werte[l.werte.length - 1].betrag)}</td></tr>`)) : "") +
+        ohne.map(l => `<p class="sub">${esc(l.bezeichnung)}: ${esc(l.hinweis || "")}</p>`).join("") + `</div>`;
     }
 
     /* the details, each to unfold: tables to sort, filter and group (Tabulator) */
