@@ -79,6 +79,9 @@ year, and so the two can be checked against each other.
         - {muster: "Zahlungsdienst", umbuchung: true}            # between own accounts: neither income nor spending
       abgleich:           # the statements against the return: a category against a section of the return
         - {kategorie: spende, abschnitt: "Sonderausgaben: Spenden und Mitgliedsbeiträge"}
+      prognose:           # optional: straight lines of the net worth into later years, viewer only (taxde/prognose.py)
+        bis: 2040
+        linien: [{bezeichnung: "Ersparnis der letzten drei Jahre", methode: ersparnis, jahre: 3}]
 
 Everything comes out per month (amount ÷ months per payment), exact to the cent, nothing rounded before the
 sums. The findings -- a booking that does not fit its contract, a statement whose balance does not add up,
@@ -94,6 +97,7 @@ from pathlib import Path
 from . import grenzen, wertkurve
 from .kontoauszug import ARTEN, einlesen, zuordnen
 from .posten import als_liste, cent, dec, fmt, monat, muster, tag, text_monat, zahl
+from .prognose import lesen as prognose_lesen
 from .posten import datum  # noqa: F401 -- the household's date reading, as before also taxde.haushalt.datum
 from .wertpapiere import wertpapiere
 
@@ -166,6 +170,7 @@ class Haushalt:
     freistellung_summen: dict = field(default_factory=dict)
     stand: str = ""                                       # the month the plan describes (JJJJ-MM)
     wertpapiere: dict = field(default_factory=dict)       # taxde/wertpapiere.py: businesses, holdings, sums
+    prognose: dict = field(default_factory=dict)          # taxde/prognose.py: the lines asked for, not yet reckoned
 
     def gruppe(self, kategorie: str) -> str:
         return self.gruppen.get(kategorie, kategorie)
@@ -595,7 +600,7 @@ def haushalt(daten: dict, regeln, basis=None, abschnitte=(), pfad=None) -> Haush
         raise ValueError("haushalt: muss ein Block sein (vertraege:, schaetzungen:, vermoegen: ...)")
     unbekannt = set(d) - {"gruppen", "vertraege", "schaetzungen", "ruecklagen", "vermoegen", "anwartschaften", "kredite",
                           "freistellungsauftraege", "konten", "regeln", "abgleich", "stand", "vorjahr", "wertpapiere",
-                          "risiken"}
+                          "risiken", "prognose"}
     if unbekannt:
         raise ValueError(f"haushalt: unbekannte Angabe {', '.join(sorted(unbekannt))}")
     jahr = int(daten["jahr"])
@@ -604,6 +609,8 @@ def haushalt(daten: dict, regeln, basis=None, abschnitte=(), pfad=None) -> Haush
         h.risiken = _risiken(d.get("risiken") or [], h)
     if d.get("wertpapiere"):
         wertpapiere(d["wertpapiere"], basis, jahr, h)
+    if "prognose" in d:
+        h.prognose = prognose_lesen(d["prognose"])
     for p in d.get("kredite") or []:
         h.kredite.append(_kredit(p, jahr, h))
     if d.get("vorjahr"):
@@ -749,6 +756,7 @@ def anzeige(h: Haushalt) -> dict:
         "vermoegen": h.vermoegen,
         **({"anwartschaften": h.anwartschaften} if h.anwartschaften else {}),
         **({"risiken": h.risiken} if h.risiken else {}),
+        **({"prognose": h.prognose} if h.prognose else {}),
         "kredite": h.kredite,
         "freistellung": h.freistellung,
         "konten": h.konten,
