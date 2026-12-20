@@ -210,6 +210,20 @@ class Verweise(unittest.TestCase):
             md.write_text(self.NOTIZ, encoding="utf-8")
             self.assertEqual(verweise_pruefen(md), [(2, "link", "weg.pdf"), (6, "pfad", "nicht_da.pdf")])
 
+    def test_environment_variables_in_references(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        from taxde.verweise import verweise_pruefen
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "da.txt").write_bytes(b"x")
+            md = Path(t) / "notiz.md"
+            md.write_text("`%PYTAXDE_ORT%/da.txt`, `%PYTAXDE_ORT%/weg.txt`, `%PYTAXDE_UNBEKANNT%/da.txt`\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"PYTAXDE_ORT": t}):
+                self.assertEqual([z for _, _, z in verweise_pruefen(md)], ["%PYTAXDE_ORT%/weg.txt", "%PYTAXDE_UNBEKANNT%/da.txt"])
+
 
 class Kalender(unittest.TestCase):
     """A calendar per ISO week: Monday to Sunday, A office, H home office, U leave, K sick, F free."""

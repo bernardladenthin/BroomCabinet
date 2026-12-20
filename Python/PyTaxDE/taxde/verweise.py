@@ -17,7 +17,8 @@ Two kinds of reference, each against the folder a reader would take it from:
     Markdown file's folder.
 A code span counts as a path when it holds a slash or a backslash, or ends in a file extension; one
 that reads like a command (`python -B ...`, `$x = ...`) does not. "…" in a name abbreviates it and
-matches like `*`, the spaces around it included. Web addresses, anchors and fenced code blocks are not checked.
+matches like `*`, the spaces around it included. `%NAME%` stands for the environment variable, so a
+note can name a place that differs from one computer to the next. Web addresses, anchors and fenced code blocks are not checked.
 
 Standard library only: a link and a code span are simple enough to find line by line, and a
 Markdown package would add a dependency to tell us no more.
@@ -33,6 +34,7 @@ LINK = re.compile(r"!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:\"[^\
 REFERENZ = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(<[^>\n]*>|\S+)")
 CODE = re.compile(r"(`+)(.+?)\1")
 SCHEMA = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]+:")          # http:, mailto: -- two letters at least, so no drive
+VARIABLE = re.compile(r"%(\w+)%")                           # %LOCALAPPDATA% -- an unknown one stays as it is
 ENDUNG = re.compile(r"\.[A-Za-z0-9]{1,5}$")
 BEFEHL = re.compile(r"^(?:python|py|pip|cd|git|\.\\|\./|-)|[$=|;{}]|\s-{1,2}\w")
 
@@ -70,6 +72,7 @@ def verweise(text: str) -> list:
 
 
 def _gibt_es(ziel: str, basis: Path) -> bool:
+    ziel = VARIABLE.sub(lambda m: os.environ.get(m.group(1), m.group(0)), ziel)
     z = re.sub(r"\s*…\s*", "*", ziel.replace("\\", "/"))      # "2026-02-06 … ELSTER ….png": spaces included
     p = Path(z)
     if p.is_absolute() or re.match(r"^[A-Za-z]:/", z):
