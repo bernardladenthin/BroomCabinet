@@ -109,6 +109,7 @@ Test-RepoLayout.ps1 -Root X:\git            # offline: state of the last fetch
 Test-RepoLayout.ps1 -Root X:\git -Online    # also compare with the remote (git ls-remote)
 Test-RepoLayout.ps1 -Root X:\git -NoReport  # console only
 Test-RepoLayout.ps1 -Root X:\git -GitHubOwner octocat   # also: is every repository of octocat cloned?
+Test-RepoLayout.ps1 -Root X:\git -Online -InSyncOwner octocat   # clones of octocat must equal the remote
 ```
 
 The result is printed and written as Markdown to `<root>\check-repos.out.md`
@@ -134,7 +135,17 @@ and an overview of all repositories (branch, last commit, other remotes).
   ignored: they get there when an upstream state was checked out that upstream
   later rewrote (qemu staging, for example), and they are not your work.
 * **info** -- behind the remote, archived repositories, branches or a detached
-  HEAD whose commits are all on a remote.
+  HEAD whose commits are all on a remote. With `-Online` also tags that point
+  elsewhere than on `origin` (a moved tag; `git fetch` does not move it here) or
+  are not there, and remote-tracking branches whose branch was deleted.
+
+`-InSyncOwner` takes the owners (the folder below the host) whose clones have to
+equal the remote. For them everything under **info** that differs from the remote
+is a **warning**. Still only info: a branch that tracks another remote than
+`origin` and is behind it, tags not on `origin` in a clone with further remotes (a
+fork has the tags of the original), and being behind for the repositories of
+`-BehindAllowed` (paths relative to the root, for example one a bot commits to
+every day).
 
 Repositories whose remote is gone on purpose (deleted, taken down) go into
 `<root>\check-repos.archived.txt`, one path relative to the root per line, `#`

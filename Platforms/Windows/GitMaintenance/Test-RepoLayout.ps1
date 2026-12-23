@@ -14,12 +14,15 @@
 #            entries, commits on no remote (branches without upstream, ahead of upstream,
 #            upstream gone, detached HEAD, diverged); path differs in case only; files or
 #            folders outside a repository inside a host folder; a repository of
-#            -GitHubOwner that has no clone here
+#            -GitHubOwner that has no clone here; and for repositories of -InSyncOwner
+#            everything of the next level that differs from the remote
 #   info     behind the remote (pull/fetch needed), archived repositories, branches or a
-#            detached HEAD whose commits are all on a remote
+#            detached HEAD whose commits are all on a remote; -Online: tags that differ from
+#            origin or are not there, remote-tracking branches whose branch was deleted
 #
 # Usage: Test-RepoLayout.ps1 [-Root <folder>] [-Hosts github.com,gitlab.com] [-Online]
 #                            [-GitHubOwner <owner>[,<owner>]]
+#                            [-InSyncOwner <owner>[,<owner>] [-BehindAllowed <path>[,<path>]]]
 #                            [-Report <file.md> | -NoReport] [-ArchivedList <file>]
 # Exit code: 0 no warnings or errors, 1 warnings, 2 errors.
 
@@ -52,10 +55,17 @@ param(
     # GitHub users or organizations whose repositories must all be cloned here, at
     # <Root>\github.com\<owner>\<repo>; listed with gh (read-only). Private repositories
     # are included as far as gh may see them.
-    [string[]]$GitHubOwner = @()
+    [string[]]$GitHubOwner = @(),
+    # Owners (the folder below the host) whose clones must equal the remote: behind it, left-over
+    # branches, a detached HEAD, moved tags and stale remote-tracking branches are warnings there.
+    [string[]]$InSyncOwner = @(),
+    # Repositories of -InSyncOwner that may be behind (paths relative to $Root), e.g. because a
+    # bot commits to them every day.
+    [string[]]$BehindAllowed = @()
 )
 
 $Root = (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\')
+$BehindAllowed = @($BehindAllowed | ForEach-Object { $_.Replace('/', '\').Trim('\') })
 if (-not $Report)   { $Report = Join-Path $Root 'check-repos.out.md' }
 if ($NoReport)      { $Report = $null }
 if (-not $PSBoundParameters.ContainsKey('ArchivedList')) { $ArchivedList = Join-Path $Root 'check-repos.archived.txt' }
@@ -83,6 +93,11 @@ function ConvertTo-RepoPath([string]$Url) {
 $findings = New-Object System.Collections.Generic.List[object]
 function Add-Finding([string]$Level, [string]$Category, [string]$Path, [string]$Text) {
     $findings.Add([pscustomobject]@{ Level = $Level; Category = $Category; Path = $Path; Text = $Text })
+}
+
+# 'a, b, c, ...' without the prefix
+function Get-Examples([string[]]$Refs, [string]$Prefix) {
+    (@($Refs | Select-Object -First 3 | ForEach-Object { $_.Substring($Prefix.Length) }) -join ', ') + $(if ($Refs.Count -gt 3) { ', ...' })
 }
 
 # --- archived list -------------------------------------------------------------------------
@@ -154,7 +169,7 @@ if ($Online) {
             $target = $rm
             $u = & git -C $dir config --get "remote.$rm.url" 2>$null
             if ($u -match '^https://github\.com/(.+)$') { $target = "git@github.com:$($Matches[1])" }
-            $psi = New-Object System.Diagnostics.ProcessStartInfo 'git', "-C `"$dir`" ls-remote --heads $target"
+            $psi = New-Object System.Diagnostics.ProcessStartInfo 'git', "-C `"$dir`" ls-remote --heads --tags $target"
             $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
             $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
             $p = [System.Diagnostics.Process]::Start($psi)
@@ -185,6 +200,8 @@ foreach ($dir in $repos) {
     Write-Progress -Activity 'Checking repositories' -Status $rel -PercentComplete (100 * $i / $repos.Count)
     $rec = [pscustomobject]@{ Path = $rel; Head = ''; Last = ''; Remotes = ''; Archived = $archived.Contains($rel) }
     $records.Add($rec)
+    $syncLevel = if ($InSyncOwner -contains ($rel -split '\\')[1]) { 'warning' } else { 'info' }
+    $mayBeBehind = $BehindAllowed -contains $rel
 
     $r = Invoke-Git $dir @('rev-parse', '--git-dir')
     if ($r.Code -ne 0) { Add-Finding 'error' 'access' $rel ('git refuses the repository: ' + ($r.Out | Select-Object -First 1)); continue }
@@ -260,7 +277,7 @@ foreach ($dir in $repos) {
         $rec.Head = 'detached at ' + $(if ($desc.Code -eq 0) { 'tag ' + ($desc.Out | Select-Object -First 1) } else { $short })
         $n = [int]((Invoke-Git $dir @('rev-list', '--count', 'HEAD', '--not', '--remotes', '--branches')).Out | Select-Object -First 1)
         if ($n) { Add-Finding 'warning' 'local' $rel "$($rec.Head) with $n commit(s) on no remote or branch" }
-        else    { Add-Finding 'info' 'tracking' $rel "$($rec.Head), the commit is on a remote" }
+        else    { Add-Finding $syncLevel 'tracking' $rel "$($rec.Head), the commit is on a remote" }
     }
 
     # branches (state of the last fetch)
@@ -271,11 +288,13 @@ foreach ($dir in $repos) {
             $n = [int]((Invoke-Git $dir @('rev-list', '--count', $sha, '--not', '--remotes')).Out | Select-Object -First 1)
             $what = if ($up) { "upstream $up was deleted on the remote" } else { 'no upstream' }
             if ($n) { Add-Finding 'warning' 'local' $rel "branch ${name}: $what, $n commit(s) on no remote" }
-            else    { Add-Finding 'info' 'tracking' $rel "branch ${name}: $what, all commits are on a remote" }
+            else    { Add-Finding $syncLevel 'tracking' $rel "branch ${name}: $what, all commits are on a remote" }
             continue
         }
+        # a branch of a fork that tracks the original is expected to fall behind it
+        $behindLevel = if ($upRemote -eq 'origin' -and -not $mayBeBehind) { $syncLevel } else { 'info' }
         if ($track -match 'ahead (\d+)')  { Add-Finding 'warning' 'local' $rel "branch ${name}: $($Matches[1]) commit(s) not pushed to $up" }
-        if ($track -match 'behind (\d+)') { Add-Finding 'info' 'outdated' $rel "branch ${name}: $($Matches[1]) commit(s) behind $up" }
+        if ($track -match 'behind (\d+)') { Add-Finding $behindLevel 'outdated' $rel "branch ${name}: $($Matches[1]) commit(s) behind $up" }
     }
 
     # remote comparison (read-only)
@@ -284,8 +303,8 @@ foreach ($dir in $repos) {
         $lsCache = @{}
         foreach ($rm in $remotes) {
             $ls = $lsResults["$dir|$rm"]
-            if (-not $ls) { $ls = Invoke-Git $dir @('ls-remote', '--heads', $rm) }
-            elseif ($ls.Code -gt 0) { $retry = Invoke-Git $dir @('ls-remote', '--heads', $rm); if ($retry.Code -eq 0) { $ls = $retry } }
+            if (-not $ls) { $ls = Invoke-Git $dir @('ls-remote', '--heads', '--tags', $rm) }
+            elseif ($ls.Code -gt 0) { $retry = Invoke-Git $dir @('ls-remote', '--heads', '--tags', $rm); if ($retry.Code -eq 0) { $ls = $retry } }
             if ($ls.Code -eq -1) { Add-Finding 'info' 'tracking' $rel "remote $rm did not answer within $RemoteTimeout s - not compared (run again or raise -RemoteTimeout)"; continue }
             if ($ls.Code -ne 0) {
                 if ($rec.Archived) { continue }
@@ -296,7 +315,7 @@ foreach ($dir in $repos) {
                 Add-Finding 'error' 'remote' $rel "remote $rm not reachable: $msg"; continue
             }
             if ($rec.Archived -and $rm -eq 'origin') { Add-Finding 'warning' 'layout' $rel "listed as archived, but origin is reachable" }
-            $map = @{}
+            $map = New-Object System.Collections.Hashtable ([StringComparer]::Ordinal)   # names may differ in case only
             foreach ($l in $ls.Out) { if ($l -match '^([0-9a-f]{40})\s+(\S+)$') { $map[$Matches[2]] = $Matches[1] } }
             $lsCache[$rm] = $map
         }
@@ -307,17 +326,45 @@ foreach ($dir in $repos) {
             if (-not $remoteSha) {
                 $n = [int]((Invoke-Git $dir @('rev-list', '--count', $sha, '--not', '--remotes')).Out | Select-Object -First 1)
                 if ($n) { Add-Finding 'warning' 'local' $rel "branch ${name}: $upRef no longer exists on $upRemote, $n commit(s) on no remote" }
-                else    { Add-Finding 'info' 'tracking' $rel "branch ${name}: $upRef no longer exists on $upRemote, all commits are on a remote" }
+                else    { Add-Finding $syncLevel 'tracking' $rel "branch ${name}: $upRef no longer exists on $upRemote, all commits are on a remote" }
                 continue
             }
             if ($remoteSha -eq $sha) { continue }
+            $behindLevel = if ($upRemote -eq 'origin' -and -not $mayBeBehind) { $syncLevel } else { 'info' }
             $have = (Invoke-Git $dir @('cat-file', '-e', "$remoteSha^{commit}")).Code -eq 0
-            if (-not $have) { Add-Finding 'info' 'outdated' $rel "branch ${name}: $upRemote has new commits that are not fetched yet"; continue }
+            if (-not $have) { Add-Finding $behindLevel 'outdated' $rel "branch ${name}: $upRemote has new commits that are not fetched yet"; continue }
             $remoteInLocal = (Invoke-Git $dir @('merge-base', '--is-ancestor', $remoteSha, $sha)).Code -eq 0
             $localInRemote = (Invoke-Git $dir @('merge-base', '--is-ancestor', $sha, $remoteSha)).Code -eq 0
             if ($remoteInLocal)     { Add-Finding 'warning' 'local' $rel "branch ${name}: ahead of $upRemote (not pushed)" }
-            elseif ($localInRemote) { Add-Finding 'info' 'outdated' $rel "branch ${name}: behind $upRemote" }
+            elseif ($localInRemote) { Add-Finding $behindLevel 'outdated' $rel "branch ${name}: behind $upRemote" }
             else                    { Add-Finding 'warning' 'local' $rel "branch ${name}: diverged from $upRemote" }
+        }
+
+        # Remote-tracking branches that are gone on the remote. They also hide lost work: commits
+        # that only they still hold count as "on a remote" above. Default refspec only.
+        foreach ($rm in $lsCache.Keys) {
+            $spec = @((Invoke-Git $dir @('config', '--get-all', "remote.$rm.fetch")).Out | Where-Object { $_ })
+            if ($spec.Count -ne 1 -or $spec[0] -ne "+refs/heads/*:refs/remotes/$rm/*") { continue }
+            $pre = "refs/remotes/$rm/"
+            $stale = @((Invoke-Git $dir @('for-each-ref', '--format=%(refname)', $pre)).Out | Where-Object {
+                $_.StartsWith($pre) -and $_ -ne "${pre}HEAD" -and -not $lsCache[$rm].ContainsKey('refs/heads/' + $_.Substring($pre.Length)) })
+            if ($stale) { Add-Finding $syncLevel 'outdated' $rel "$($stale.Count) remote-tracking branch(es) no longer on ${rm}: $(Get-Examples $stale $pre) (git fetch --prune $rm)" }
+        }
+
+        # Tags: git fetch neither moves a tag that is already here nor deletes one.
+        if ($lsCache.ContainsKey('origin')) {
+            $moved = @(); $extra = @()
+            foreach ($l in (Invoke-Git $dir @('for-each-ref', '--format=%(objectname) %(refname)', 'refs/tags/')).Out) {
+                if ($l -notmatch '^([0-9a-f]{40}) (\S+)$') { continue }
+                $there = $lsCache['origin'][$Matches[2]]
+                if (-not $there) { $extra += $Matches[2] } elseif ($there -ne $Matches[1]) { $moved += $Matches[2] }
+            }
+            if ($moved) { Add-Finding $syncLevel 'outdated' $rel "$($moved.Count) tag(s) differ from origin: $(Get-Examples $moved 'refs/tags/') (git fetch origin `"+refs/tags/<tag>:refs/tags/<tag>`")" }
+            if ($extra) {
+                $what = "$($extra.Count) tag(s) not on origin: $(Get-Examples $extra 'refs/tags/')"
+                if ($rec.Remotes) { Add-Finding 'info' 'tracking' $rel "$what - may come from another remote" }
+                else { Add-Finding $syncLevel 'tracking' $rel $what }
+            }
         }
     }
 }
@@ -413,7 +460,9 @@ if ($Report) {
     $md.Add("| Git can open the repository | $(Rule $fAccess 'error' 'ok') |")
     $md.Add("| Remote reachable | $(if ($Online) { Rule $fRemote 'error' 'ok' } else { 'not checked (offline)' }) |")
     $md.Add("| Nothing exists only on this machine | $(Rule $fLocal 'warning' 'ok') |")
-    $md.Add("| Up to date with the remote | $(if ($fOutdated) { Rule $fOutdated 'info' '' } else { "$($E.ok) ok$(if (-not $Online) { ' (as of the last fetch)' })" }) |")
+    $md.Add("| Up to date with the remote | $(if ($fOutdated) { Rule $fOutdated $(if ($fOutdated | Where-Object Level -eq 'warning') { 'warning' } else { 'info' }) '' } else { "$($E.ok) ok$(if (-not $Online) { ' (as of the last fetch)' })" }) |")
+    $noteWarn = @($fNotes | Where-Object Level -eq 'warning')
+    if ($InSyncOwner) { $md.Add("| No left-over branches or tags in the clones of $(Cell ($InSyncOwner -join ', ')) | $(Rule $noteWarn 'warning' 'ok') |") }
     $md.Add("| Host folders hold only repositories | $(if ($fOutside) { "$($E.warning) $($fOutside.Count) item(s)" } else { "$($E.ok) ok" }) |")
     $md.Add("| Repositories outside the host folders | $(if ($notInHost) { "$($E.info) $notInHost not migrated yet" } else { "$($E.ok) none" }) |")
     foreach ($o in $GitHubOwner) {
