@@ -22,6 +22,11 @@
 *.tsv text eol=lf
 * text=auto eol=lf
 
+# Batch files are run by cmd.exe, which can miss a label in a file with LF line ends: CRLF on disk,
+# LF in the repository as for every other text file.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
 # THE FIXTURES ARE QUOTED BYTES AND MUST NEVER BE TRANSFORMED. Everything under testdata/ is a
 # fragment captured from a real server -- the first 512 bytes of a stored file, a server's own
 # directory listing, a robots.txt -- and the tests assert the byte count and the sha256. Each
