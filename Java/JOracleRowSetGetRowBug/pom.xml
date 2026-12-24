@@ -59,7 +59,7 @@ SPDX-License-Identifier: Apache-2.0
             project compiles for Java 11: the divergence is in the driver's cursor logic and
             reproduces the same on Java 11 and 21.
         -->
-        <h2.version>2.5.252</h2.version>
+        <h2.version>2.6.260</h2.version>
 
         <junit.version>4.13.2</junit.version>
     </properties>
