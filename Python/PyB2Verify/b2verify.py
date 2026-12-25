@@ -1042,7 +1042,7 @@ def add_b2_notes(ctx: Context, diff: fixity.Diff, name: str, info: list[str], pr
         idx = fixity.make_index(bentries, flat)
         info.append(f"- **B2 checksums (for the notes):** {saved_info(bmeta)}")
     for now, saved in diff.checksum:
-        kind = ("size and time unchanged - silent damage?" if now.mtime_ns == saved.mtime_ns
+        kind = ("size and time unchanged - silent damage?" if fixity.same_mtime(now.mtime_ns, saved.mtime_ns)
                 else "the file was modified (new modification time)")
         key = fixity.basename(saved.path) if flat else prefix + saved.path
         cands = None if idx is None else idx.get(key, [])

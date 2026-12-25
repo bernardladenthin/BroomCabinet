@@ -172,7 +172,8 @@ def migrate_local_tsv(tsv: Path, index: Path, root: Path, excludes: list[str]) -
 
     -> (entries adopted, entries left to be read again). Nothing is read: an entry is adopted when
     the file still has its recorded size and modification time, with the time compared at the
-    millisecond precision the old file stored (allowing one millisecond for float rounding). The
+    millisecond precision the old file stored (allowing one millisecond for float rounding, and a
+    time since cut to whole seconds, see fixity.same_mtime). The
     old file had only SHA-1 (and an ETag for large files), so the next `hash-local` reads every
     file once more to add SHA-256, MD5 and CRC32 -- and checks the old SHA-1 on the way, so damage
     since the first run is reported, not written over. The old file is kept as `.tsv.migrated`.
@@ -182,7 +183,9 @@ def migrate_local_tsv(tsv: Path, index: Path, root: Path, excludes: list[str]) -
     adopted: list[fixity.Entry] = []
     for o in old:
         c = current.get(o.path)
-        if c and c.size == o.size and abs(c.mtime_ns // 1_000_000 - o.mtime_ms) <= 1 and o.sha1:
+        same_time = c and (abs(c.mtime_ns // 1_000_000 - o.mtime_ms) <= 1
+                           or fixity.same_mtime(c.mtime_ns, o.mtime_ns))
+        if c and c.size == o.size and same_time and o.sha1:
             adopted.append(fixity.Entry(o.path, o.size, c.mtime_ns, sha1=o.sha1, etag=o.etag,
                                         parts=o.parts, verified=o.verified))
     fixity.write_index(index, adopted)

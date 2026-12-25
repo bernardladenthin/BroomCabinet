@@ -14,7 +14,8 @@ collection, a media directory, anything -- written as one pair of files at its t
     collection.sha256sum    derived, in the format `sha256sum -c` reads
 
 Same format and the same incremental rule: a file is re-hashed only when its size or its mtime
-moved, compared in nanoseconds. The format itself -- the index, the sums file, the batched
+moved, compared in nanoseconds unless one of the two times was cut to whole seconds
+(common.same_mtime). The format itself -- the index, the sums file, the batched
 hashing -- comes from common.py, because a manifest format defined in two places is a manifest
 format that will eventually disagree with itself.
 
@@ -41,7 +42,7 @@ import sys
 # RENAMED 2026-09-22: these were INDEX_FILE and SUMS_FILE here and in mirror.py, where
 # they name DIFFERENT files. One identifier, two meanings, in one directory.
 from common import (COLLECTION_INDEX, COLLECTION_SUMS, hash_tree, human,
-                    long_path, read_index, relative_to, write_index)
+                    long_path, read_index, relative_to, same_mtime, write_index)
 
 # Top-level directories skipped unless --skip says otherwise. `mirror` is here because a mirror
 # tree carries its own manifest and must not be described twice; `__pycache__` is not content.
@@ -106,7 +107,7 @@ def main():
         except OSError:
             continue
         prev = old.get(rel)
-        if prev is not None and prev[0] == st.st_size and prev[1] == st.st_mtime_ns:
+        if prev is not None and prev[0] == st.st_size and same_mtime(prev[1], st.st_mtime_ns):
             rows[rel] = prev
         else:
             todo.append((rel, full, st.st_size, st.st_mtime_ns))

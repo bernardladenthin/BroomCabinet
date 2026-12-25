@@ -78,6 +78,7 @@ ETAG_MANIFEST = ".s3etag"
 # manifests, so a folder carries everything about itself from machine to machine. No digest is
 # kept in it that a manifest holds (see write_folder_state).
 STATE_FILE = ".fixity-state.csv"
+SECOND_NS = 1_000_000_000
 # The index of earlier versions when none was named; read once and replaced by STATE_FILE.
 DEFAULT_INDEX = ".fixity-index.csv"
 # B2's recommendedPartSize, the part size of the b2 command line tool, and Cyberduck's fixed chunk.
@@ -544,6 +545,20 @@ def own_files(root: Path, index_path: Path | None = None) -> set[str]:
     return own
 
 
+def same_mtime(a_ns: int, b_ns: int) -> bool:
+    """Whether two modification times of one file can be the same moment.
+
+    Equal, or in the same second when one of them has no fraction: sync services, network shares
+    and archives hand a file back with its time cut to whole seconds (OneDrive did so for a third
+    of a tree, 2026-12). An exact comparison calls every such file modified -- it is read again for
+    nothing, and damage in it passes for an edit. Two times that both HAVE a fraction are still
+    compared to the nanosecond, so a file rewritten within one second is noticed where the
+    file system can tell."""
+    if a_ns == b_ns:
+        return True
+    return a_ns // SECOND_NS == b_ns // SECOND_NS and (a_ns % SECOND_NS == 0 or b_ns % SECOND_NS == 0)
+
+
 def scan_tree(root: Path, excludes: Iterable[str] = (), skip: Iterable[str] = ()) -> list[Entry]:
     """Every file below root, sorted by relative path, without the permanent exclusions and
     without `skip` (relative paths, normally own_files()).
@@ -975,7 +990,8 @@ def compare(left: list, right: list, flat: bool = False, check_mtime: bool = Fal
         if lf.size != rf.size:
             d.size.append((lf, rf))
             continue
-        if check_mtime and abs(lf.mtime_ns - rf.mtime_ns) > mtime_tolerance_ns:
+        if (check_mtime and abs(lf.mtime_ns - rf.mtime_ns) > mtime_tolerance_ns
+                and not same_mtime(lf.mtime_ns, rf.mtime_ns)):
             d.mtime.append((lf, rf))
         if check_sum:
             if getattr(lf, "skipped", False):
@@ -1175,7 +1191,7 @@ def update_index(root: Path, index_path: Path | None, excludes: Iterable[str] = 
     index_path None: the folder's own record -- the five manifests plus STATE_FILE -- and nothing
     outside it (see previous_record for the first run). Otherwise an index kept elsewhere.
 
-    A file is read again only when its size or mtime moved, when a digest is missing, or when a
+    A file is read again only when its size or mtime moved (see same_mtime), when a digest is missing, or when a
     part layout asks for an ETag the index does not hold. With `force` every file is read -- and a
     file whose size and mtime did NOT move but whose content did keeps its saved digests and is
     reported as damage: a new version would have a new mtime, silent damage does not.
@@ -1201,9 +1217,12 @@ def update_index(root: Path, index_path: Path | None, excludes: Iterable[str] = 
         if not parts and s3 is not None:
             parts, multipart = s3.parts(e.size), True
         p = prev.get(e.path)
-        same_file = bool(p and p.size == e.size and p.mtime_ns == e.mtime_ns and p.digests())
+        same_file = bool(p and p.size == e.size and same_mtime(p.mtime_ns, e.mtime_ns) and p.digests())
         if same_file:
-            e.verified = p.verified
+            # The finer of the two times stays (a cut one is never the later), so that machines
+            # seeing it at different precision do not keep rewriting a state file that travels
+            # with the folder.
+            e.verified, e.mtime_ns = p.verified, max(p.mtime_ns, e.mtime_ns)
         if (same_file and not force and p.has_all_digests()
                 and (not parts or (p.etag and p.parts == parts))):
             e.set_digests(p.digests())
@@ -1229,7 +1248,7 @@ def update_index(root: Path, index_path: Path | None, excludes: Iterable[str] = 
         e, parts, _multipart = item
         digests, etag = result
         p = prev.get(e.path)
-        if p and p.size == e.size and p.mtime_ns == e.mtime_ns:
+        if p and p.size == e.size and same_mtime(p.mtime_ns, e.mtime_ns):
             saved = p.digests()
             clash = [n for n in saved if n in digests and saved[n].lower() != digests[n].lower()]
             if clash:

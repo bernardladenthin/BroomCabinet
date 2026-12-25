@@ -142,7 +142,7 @@ __all__ = [
     # pdf_* moved to pdf.py on 2026-09-23, the last of the six sections to go. MAGIC[".pdf"]
     # below goes on spelling `%PDF` for itself, deliberately: magic_mismatch() answers a
     # question about extensions and must not have to import a PDF reader to do it.
-    "sums_line", "read_index", "write_index",
+    "sums_line", "read_index", "write_index", "same_mtime",
     "read_marker", "write_marker", "marker_text", "MARKER_COLUMN",
     "iter_tree", "scan_tree", "hash_tree", "HASH_BATCH",
     "http_open", "answered_as_a_directory", "http_get", "http_try", "head_size", "unverified_context",
@@ -3784,6 +3784,20 @@ def scan_tree(root, own_files=None, report=None):
 
 def _unreadable(rel, exc):
     print("     UNREADABLE %s -- %s" % (rel, exc.__class__.__name__), flush=True)
+
+
+def same_mtime(a_ns, b_ns):
+    """Whether two modification times of one file can be the same moment.
+
+    Equal, or in the same second when one of them has no fraction: sync services, network shares
+    and archives hand a file back with its time cut to whole seconds, and an exact comparison then
+    re-hashes the whole tree for nothing. Two times that both HAVE a fraction are still compared to
+    the nanosecond (R29). The same rule as PyFixity's fixity.same_mtime.
+    """
+    if a_ns == b_ns:
+        return True
+    second = 1_000_000_000
+    return a_ns // second == b_ns // second and (a_ns % second == 0 or b_ns % second == 0)
 
 
 def read_index(path):

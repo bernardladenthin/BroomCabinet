@@ -277,6 +277,19 @@ class CommandTest(unittest.TestCase):
         report = (self.tmp / "state" / "reports" / "example-bucket.local.md").read_text(encoding="utf-8")
         self.assertIn("| Checksum differs | 1 |", report)
 
+    def test_damage_behind_a_time_cut_to_whole_seconds_is_not_called_an_edit(self):
+        self.write_b2_checksums()
+        p = self.bucket / "a.bin"
+        second = p.stat().st_mtime_ns // 10**9 * 10**9
+        os.utime(p, ns=(second, second + 456_805_500))
+        self.cmd("hash-local", "example-bucket", "--no-report")
+        damage(p)
+        os.utime(p, ns=(second, second))  # as a sync service hands it back
+        code, out = self.cmd("verify-local", "example-bucket", "--no-report")
+        self.assertEqual(code, 1, out)
+        self.assertIn("silent damage?", out)
+        self.assertNotIn("the file was modified", out)
+
     def test_b2_side_commands_need_no_local_root(self):
         # A machine that holds only the checksum files: no localRoot, no data.
         self.write_b2_checksums()

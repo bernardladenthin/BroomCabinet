@@ -1644,7 +1644,8 @@ POLITENESS
 #
 # R29 Incremental on size AND mtime in NANOSECONDS. Seconds would let a file rewritten inside the
 #     same second keep its old hash. This is what makes a refresh cost a stat of the tree rather
-#     than a read of 1.3 TB.
+#     than a read of 1.3 TB. ONE EXCEPTION, common.same_mtime: a time WITHOUT a fraction was cut to
+#     whole seconds on the way (a sync service, a share, an archive) and matches its own second.
 #
 # R30 A partial index is a valid index. Checkpoint, so an interrupted pass costs the current
 #     batch and nothing else. Write to a temporary name and rename, so an interrupted write never
@@ -1689,7 +1690,7 @@ from common import (COMPLETE_MARKER, INDEX_FILE, MIN_FREE_BYTES, ROOT_MARKER, SU
                     iter_tree, local_path, long_path, looks_like_a_document,
                     looks_like_a_loop,
                     manifest_coverage, parse_listing, read_index, read_manifests, read_marker,
-                    resolution_base,
+                    resolution_base, same_mtime,
                     same_path_plus_slash, scan_tree, write_index, write_manifests,
                     write_marker as common_write_marker)
 
@@ -7444,7 +7445,8 @@ def build_index(name, workers, force=False, interval=10.0):
     files. Only genuinely new or genuinely rewritten files cost anything.
 
     mtime is compared in nanoseconds, not seconds. A one-second resolution would let a file
-    rewritten within the same second as its predecessor keep the old hash.
+    rewritten within the same second as its predecessor keep the old hash. Only a time that has no
+    fraction at all, cut to whole seconds on the way, matches its second (common.same_mtime).
     """
     root = os.path.join(ROOT, name)
     if not os.path.isdir(root):
@@ -7464,7 +7466,7 @@ def build_index(name, workers, force=False, interval=10.0):
         except OSError:
             continue
         prev = old.get(rel)
-        if prev is not None and prev[0] == st.st_size and prev[1] == st.st_mtime_ns:
+        if prev is not None and prev[0] == st.st_size and same_mtime(prev[1], st.st_mtime_ns):
             rows[rel] = prev
         else:
             todo.append((rel, full, st.st_size, st.st_mtime_ns))

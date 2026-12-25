@@ -92,6 +92,18 @@ class MigrationTest(unittest.TestCase):
             self.assertTrue(r.complete)
             self.assertEqual(r.damaged, [])
 
+    def test_a_time_since_cut_to_whole_seconds_is_adopted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, state = Path(tmp) / "bucket", Path(tmp) / "state"
+            root.mkdir()
+            p = root / "a.bin"
+            p.write_bytes(b"same")
+            os.utime(p, ns=(1_700_000_000 * 10**9, 1_700_000_000 * 10**9))
+            tsv = state / "bucket.tsv"
+            lib.write_snapshot(tsv, {}, [F("a.bin", 4, 1_700_000_000_456, hashlib.sha1(b"same").hexdigest(),
+                                           source="local")])
+            self.assertEqual(lib.migrate_local_tsv(tsv, state / "bucket.csv", root, []), (1, 0))
+
     def test_damage_since_the_first_version_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, state = Path(tmp) / "bucket", Path(tmp) / "state"

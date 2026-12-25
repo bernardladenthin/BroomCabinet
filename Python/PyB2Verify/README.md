@@ -232,7 +232,8 @@ block, *B2 content against the local record, all digests* (report suffix `.b2-re
 
 ## Silent damage is reported, never written over
 
-`hash-local` re-reads only files whose size or modification time moved. With `--force` it reads
+`hash-local` re-reads only files whose size or modification time moved; a time merely cut to whole
+seconds, as OneDrive does at times, has not moved. With `--force` it reads
 everything — and if a file has the same size and the same time but different bytes, that is not
 a new version, it is damage: the saved checksum is **kept**, the file is reported, and the exit
 status is 1. `verify-local` then says whether the copy in B2 still matches the saved checksum,

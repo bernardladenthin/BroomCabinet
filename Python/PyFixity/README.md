@@ -121,7 +121,8 @@ does list the manifests — so a copy of them in a backup can be checked like an
 ## What a run does
 
 `index` re-reads only files whose size or modification time moved, or for which a digest or the
-ETag is missing — so the first run with the ETag default reads each file above the cutoff once
+ETag is missing (a time that was merely cut to whole seconds has not moved: sync services, network
+shares and archives do that) — so the first run with the ETag default reads each file above the cutoff once
 more, and never again. With `--force` it reads everything — and a file whose size and time did **not** move but
 whose content did is not a new version, it is damage: its saved digests are kept, it is reported,
 and the exit status is 1.

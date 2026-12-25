@@ -64,6 +64,18 @@ def damage(path: Path) -> None:
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
 
 
+def cut_to_seconds(path: Path) -> None:
+    """Drop the fraction of the modification time, as a sync service or a network share does."""
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns // fx.SECOND_NS * fx.SECOND_NS))
+
+
+def give_a_fraction(path: Path) -> None:
+    """A modification time that certainly has a fraction, whatever the clock said."""
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns // fx.SECOND_NS * fx.SECOND_NS + 456_805_500))
+
+
 class Tree:
     """A throwaway tree with an index outside it."""
 
@@ -611,6 +623,59 @@ class FolderRecordTest(unittest.TestCase):
             (other / "a.bin").write_bytes(b"changed there")
             self.assertEqual(paths(fx.update_index(other, None, out=quiet).hashed), ["a.bin"])
 
+    def fractional(self) -> Tree:
+        t = Tree(self.FILES)
+        for rel in self.FILES:
+            give_a_fraction(t.root / rel)
+        return t
+
+    def test_a_time_cut_to_whole_seconds_is_not_a_change(self):
+        # OneDrive cut the times of 657 of 1913 files, and hash-local wanted to read 31 GB again.
+        with self.fractional() as t:
+            fx.update_index(t.root, None, out=quiet)
+            before = (t.root / fx.STATE_FILE).read_bytes()
+            for rel in self.FILES:
+                cut_to_seconds(t.root / rel)
+            self.assertEqual(fx.update_index(t.root, None, out=quiet).hashed, [])
+            # The finer time stays recorded, so the state file does not change either.
+            self.assertEqual((t.root / fx.STATE_FILE).read_bytes(), before)
+            self.assertFalse(fx.verify_tree(t.root, None, out=quiet).diff.has_differences())
+
+    def test_a_recorded_time_without_a_fraction_matches_too(self):
+        # The other direction: recorded from the copy that was cut, compared with the original.
+        with self.fractional() as t:
+            for rel in self.FILES:
+                cut_to_seconds(t.root / rel)
+            fx.update_index(t.root, None, out=quiet)
+            for rel in self.FILES:
+                give_a_fraction(t.root / rel)
+            self.assertEqual(fx.update_index(t.root, None, out=quiet).hashed, [])
+            # The finer time is recorded from now on, and the cut one does not replace it again.
+            finer = {rel: str((t.root / rel).stat().st_mtime_ns) for rel in self.FILES}
+            for rel in self.FILES:
+                cut_to_seconds(t.root / rel)
+            fx.update_index(t.root, None, out=quiet)
+            self.assertEqual({rel: r["mtime_ns"] for rel, r in self.state_rows(t.root).items()}, finer)
+
+    def test_damage_behind_a_cut_time_is_still_damage(self):
+        with self.fractional() as t:
+            fx.update_index(t.root, None, out=quiet)
+            good = fx.read_sums(t.root / ".sha256sum")["a.bin"]
+            damage(t.root / "a.bin")
+            cut_to_seconds(t.root / "a.bin")
+            r = fx.update_index(t.root, None, force=True, out=quiet)
+            self.assertEqual(paths(e for e, _d in r.damaged), ["a.bin"])
+            self.assertEqual(fx.read_sums(t.root / ".sha256sum")["a.bin"], good)  # never written over
+
+    def test_a_rewrite_within_the_same_second_is_read(self):
+        with self.fractional() as t:
+            fx.update_index(t.root, None, out=quiet)
+            p = t.root / "a.bin"
+            st = p.stat()
+            damage(p)  # the same size
+            os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+            self.assertEqual(paths(fx.update_index(t.root, None, out=quiet).hashed), ["a.bin"])
+
     def test_taken_over_from_manifests_alone_without_reading(self):
         with Tree(self.FILES) as t:
             fx.update_index(t.root, None, out=quiet)
@@ -845,6 +910,31 @@ class AwkwardNamesSurviveEveryFormat(unittest.TestCase):
             for algo in ("sha256", "sha1", "md5"):
                 self.assertEqual(set(fx.read_sums(root / fx.MANIFEST_FILES[algo])), from_index,
                                  algo)
+
+
+class SameMtimeTest(unittest.TestCase):
+    S = fx.SECOND_NS
+
+    def check(self, expected: bool, a: int, b: int) -> None:
+        self.assertIs(fx.same_mtime(a, b), expected)
+        self.assertIs(fx.same_mtime(b, a), expected)  # it does not matter which side was cut
+
+    def test_equal(self):
+        self.check(True, 5 * self.S + 7, 5 * self.S + 7)
+
+    def test_cut_to_the_second(self):
+        self.check(True, 5 * self.S + 999_999_999, 5 * self.S)
+
+    def test_two_fractions_in_one_second_differ(self):
+        self.check(False, 5 * self.S + 1, 5 * self.S + 2)
+
+    def test_the_next_second_differs(self):
+        self.check(False, 5 * self.S, 6 * self.S)
+        self.check(False, 5 * self.S + 999_999_999, 6 * self.S)  # cut, never rounded up
+
+    def test_before_1970(self):
+        self.check(True, -5 * self.S + 1, -5 * self.S)
+        self.check(False, -5 * self.S - 1, -5 * self.S)
 
 
 if __name__ == "__main__":

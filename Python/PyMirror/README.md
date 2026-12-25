@@ -474,7 +474,9 @@ them the only way to refresh a manifest is to read everything again; with them a
 archive re-indexes in the time it takes to `stat` 190 000 files.
 
 The mtime is compared in **nanoseconds**. Seconds would let a file rewritten inside the same
-second keep its old hash.
+second keep its old hash. The one exception is a time without any fraction: a sync service, a
+network share or an archive cut it to whole seconds, and it matches the second it lies in.
+Otherwise one pass through such a service would re-hash the whole archive.
 
 A mirroring run refreshes the index when it finishes, so re-mirroring keeps the checksums current
 as a side effect — whatever the run changed is exactly what gets re-hashed. `--no-index`
