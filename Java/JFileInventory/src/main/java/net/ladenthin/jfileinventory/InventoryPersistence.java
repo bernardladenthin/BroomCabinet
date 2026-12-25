@@ -6,7 +6,7 @@ package net.ladenthin.jfileinventory;
 
 import java.sql.SQLException;
 
-public interface InventoryPersistence {
+public interface InventoryPersistence extends AutoCloseable {
     void initConnection() throws ClassNotFoundException, SQLException;
     void initPersistence() throws SQLException;
     void insertFile(FileDescription fd) throws SQLException;
@@ -14,4 +14,7 @@ public interface InventoryPersistence {
     void updateLastSeenByPath(long timestamp, String path) throws SQLException;
 
     FileDescription getFileByPath(String path) throws SQLException;
+
+    @Override
+    void close() throws SQLException;
 }

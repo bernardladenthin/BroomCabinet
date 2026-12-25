@@ -23,6 +23,13 @@ public class InventoryPersistenceImplSQLite implements InventoryPersistence {
     }
 
     @Override
+    public void close() throws SQLException {
+        if (c != null) {
+            c.close();
+        }
+    }
+
+    @Override
     public void initPersistence() throws SQLException {
         createTableIfNotExistsFiles();
     }

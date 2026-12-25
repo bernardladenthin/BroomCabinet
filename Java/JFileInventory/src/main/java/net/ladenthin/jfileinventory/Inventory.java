@@ -49,9 +49,9 @@ public class Inventory {
     }
 
     public void run() {
-        try {
+        try (InventoryPersistence persistence = new InventoryPersistenceImplSQLite(database.getAbsolutePath())) {
+            inventoryPersistence = persistence;
             sanitisePathPrefix();
-            inventoryPersistence = new InventoryPersistenceImplSQLite(database.getAbsolutePath());
             inventoryPersistence.initConnection();
             inventoryPersistence.initPersistence();
             switch (command) {
@@ -155,6 +155,24 @@ public class Inventory {
         }
     }
 
+    /**
+     * Whether two modification times of one file can be the same moment: equal, or in the same second
+     * when one of them has no fraction. Sync services, network shares, archives and
+     * {@link File#lastModified()} of older Java versions cut the time to whole seconds. An exact
+     * comparison would call such a file modified, and damage in it would no longer be reported as
+     * "Not modified and different checksum".
+     *
+     * @param a a time in milliseconds since the epoch
+     * @param b a time in milliseconds since the epoch
+     * @return true if both can be the same moment
+     */
+    static boolean isSameLastModified(long a, long b) {
+        final long second = 1000L;
+        return a == b
+                || (Math.floorDiv(a, second) == Math.floorDiv(b, second)
+                        && (a % second == 0 || b % second == 0));
+    }
+
     private void testExisting(File element, TestSummary testSummary) {
         try {
             String path = removePathPrefix(element.getCanonicalPath());
@@ -162,7 +180,7 @@ public class Inventory {
             if (fileByPath != null) {
                 FileDescription fd = getFileDescription(element);
                 boolean sameChecksum = fileByPath.sha256.equals(fd.sha256);
-                if (fileByPath.lastModified == fd.lastModified) {
+                if (isSameLastModified(fileByPath.lastModified, fd.lastModified)) {
                     // same modification date
                     if (!sameChecksum) {
                         // not same checksum
