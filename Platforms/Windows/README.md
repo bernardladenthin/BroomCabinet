@@ -169,13 +169,16 @@ the System log), see [`Topics/ECC/README.md`](../../Topics/ECC/README.md).
 ```bat
 set src=D:\Source
 set dst=E:\Destination
-robocopy "%src%" "%dst%" /MIR
+robocopy "%src%" "%dst%" /MIR /FFT
 ```
+
+`/FFT` lets file times differ by up to 2 seconds. Without it, files whose time was cut to whole seconds
+(by OneDrive, a NAS, FAT or an archive) count as newer or older and are copied again.
 
 Quiet, multi-threaded variant (see the [robocopy examples wiki](http://social.technet.microsoft.com/wiki/contents/articles/1073.robocopy-and-a-few-examples.aspx)):
 
 ```bat
-robocopy "%src%" "%dst%" /MIR /MT32 /NFL /NDL /NJH /NJS
+robocopy "%src%" "%dst%" /MIR /FFT /MT32 /NFL /NDL /NJH /NJS
 ```
 
 `/NFL` no file list · `/NDL` no directory list · `/NJH` no job header · `/NJS` no job summary.
