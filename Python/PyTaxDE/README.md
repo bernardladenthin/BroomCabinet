@@ -354,9 +354,9 @@ gives the same one. Reading hundreds of PDF files takes a minute or two.
 ## The viewer: every year, every item, every cap
 
 `taxde/viewer.html` is one page that loads nothing from outside: its charts are drawn by
-[Apache ECharts](https://echarts.apache.org/) 5.6.0 (`taxde/echarts.min.js`, Apache-2.0 with parts of d3.js
+[Apache ECharts](https://echarts.apache.org/) 6.1.0 (`taxde/echarts.min.js`, Apache-2.0 with parts of d3.js
 under BSD-3-Clause), its larger tables -- sortable, a filter under every column head, grouped with a sum per
-group, exported as CSV -- by [Tabulator](https://tabulator.info/) 6.3.1 (`taxde/tabulator.min.js` and `.css`,
+group, exported as CSV -- by [Tabulator](https://tabulator.info/) 6.7.1 (`taxde/tabulator.min.js` and `.css`,
 MIT). Both are kept unchanged beside the page; licence, source and checksum in their `.license` files. It
 shows a `Steuererklärungen.json`:
 
