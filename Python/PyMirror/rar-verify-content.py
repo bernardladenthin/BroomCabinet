@@ -79,7 +79,7 @@ import sys
 import time
 
 from common import (BOOKKEEPING_FILES, MIRROR_ROOT, OWN_FILES, SUMS_FILE, VERIFY_SCRATCH, exists, human,
-                    long_path, relative_to, say)
+                    long_path, relative_to, say, walk_every_dir)
 
 GNU_RAR_NAMES = ("Rar.exe",)
 RAR_DIRS = (os.path.join("C:" + os.sep, "Program Files", "WinRAR"),
@@ -171,7 +171,7 @@ def compare(root_dir, want, report=say):
     that folded case would be blind to exactly the failure it exists to catch.
     """
     seen = {}
-    for dirpath, _dirs, files in os.walk(root_dir):
+    for dirpath, _dirs, files in walk_every_dir(root_dir):
         for name in files:
             full = os.path.join(dirpath, name)
             # common.relative_to AND NOT os.path.relpath, WHICH THIS PROJECT'S OWN TEST REFUSES:
@@ -309,8 +309,8 @@ def main(argv=None):
     # 2026-10-06 was explicit -- no delete operation on the packing drive -- and an extraction of
     # 136 GB is exactly the thing a tool should not remove on its own judgement. It is also the
     # drive that holds every packed volume, so a wrong path here costs the archive itself.
-    size = sum(os.path.getsize(os.path.join(d, f))
-               for d, _s, fs in os.walk(where) for f in fs)
+    size = sum(os.path.getsize(long_path(os.path.join(d, f)))
+               for d, _s, fs in walk_every_dir(where) for f in fs)
     say("The extraction is at %s (%s) and THIS TOOL DOES NOT REMOVE IT." % (where, human(size)))
     if args.clean:
         say("To remove it yourself:  rmdir /s /q %s" % where)

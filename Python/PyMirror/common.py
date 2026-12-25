@@ -118,7 +118,7 @@ import urllib.parse
 
 __all__ = [
     "user_agent", "request_headers",
-    "long_path", "exists", "isfile", "safe_name", "safe_tar_segment",
+    "long_path", "walk_every_dir", "exists", "isfile", "safe_name", "safe_tar_segment",
     "relative_to", "comparable_path",
     "sha256_file", "sha256_bytes", "iter_files",
     "is_all_zero", "ZERO_PROBE",
@@ -336,6 +336,37 @@ def long_path(path):
     if path.startswith(LONG_PREFIX):
         return path
     return LONG_PREFIX + path
+
+
+def _unreadable_directory(exc):
+    print("     UNREADABLE DIRECTORY %s -- %s" % (exc.filename, exc.__class__.__name__), flush=True)
+
+
+def walk_every_dir(root, topdown=True, onerror=None):
+    r"""os.walk() that enters EVERY directory. Yields the same triples, spelled the way `root` is.
+
+    A PLAIN os.walk() SKIPS A DIRECTORY WHOSE NAME ENDS IN A SPACE OR A DOT, AND SAYS NOTHING.
+    Windows drops that last character while opening it. With no neighbour of the shorter name the
+    directory cannot be opened, and os.walk() swallows the error: its files are missing from every
+    count, index and move built on the walk. With such a neighbour it lists THE NEIGHBOUR'S files a
+    second time. Measured 2026-12-25 on Windows 11 with Python 3.14 and 3.15; Linux has neither.
+
+    So the walk goes through long_path(), and the prefix is taken off again: callers join, print
+    and compare these paths. To OPEN one of them, use long_path(), as everywhere else.
+
+    A directory that cannot be read is REPORTED, never silently left out. Pass `onerror` to do
+    something else about it, such as stopping.
+    """
+    base = root
+    if os.name == "nt" and not root.startswith(LONG_PREFIX):
+        parts = root.replace("/", "\\").split("\\")
+        if not os.path.isabs(root) or "." in parts or ".." in parts:
+            # long_path() does not normalise, and behind the prefix "." is a name like any other.
+            base = os.path.abspath(root)
+        # A share would need the \\?\UNC\ form, which long_path() does not build.
+        base = base if base.startswith("\\\\") else long_path(base)
+    for dirpath, dirnames, filenames in os.walk(base, topdown, onerror or _unreadable_directory):
+        yield root + dirpath[len(base):], dirnames, filenames
 
 
 def exists(path):
@@ -618,7 +649,7 @@ def iter_files(root, own_files=None):
     if own_files is None:
         own_files = BOOKKEEPING_FILES
     root = root.rstrip("\\/")
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in walk_every_dir(root):
         dirnames.sort()
         at_top = os.path.normcase(dirpath) == os.path.normcase(root)
         for name in sorted(filenames):
@@ -3743,7 +3774,7 @@ def iter_tree(root, own_files=None):
     if own_files is None:
         own_files = OWN_FILES
     root = root.rstrip("\\/")
-    for dirpath, _dirnames, names in os.walk(root):
+    for dirpath, _dirnames, names in walk_every_dir(root):
         top = os.path.normcase(dirpath) == os.path.normcase(root)
         for f in names:
             if f.endswith(PARTIAL_SUFFIXES):

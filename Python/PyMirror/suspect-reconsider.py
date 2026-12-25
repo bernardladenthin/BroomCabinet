@@ -74,7 +74,7 @@ import urllib.parse
 import urllib.request
 
 from common import (MIRROR_ROOT, ARCHIVE_MARKERS, BFF_MAGIC, Backoff, Pacer, http_open,
-                    iter_archives, long_path, relative_to, split_archive)
+                    iter_archives, long_path, relative_to, split_archive, walk_every_dir)
 from wayback import wayback_cdx_url, wayback_replay_url
 
 ROOT = MIRROR_ROOT
@@ -183,7 +183,7 @@ def archives_with_suspects(root, only=None):
     # before the change: `logs/` holds 315 files and not one .suspect, so skipping it --
     # which this loop did not -- costs nothing here and keeps one answer in one place.
     for name, base in iter_archives(root, only):
-        found = [(rt, f) for rt, _d, fs in os.walk(base) for f in fs if f.endswith(".suspect")]
+        found = [(rt, f) for rt, _d, fs in walk_every_dir(base) for f in fs if f.endswith(".suspect")]
         if found:
             out[name] = (base, sorted(found))
     return out

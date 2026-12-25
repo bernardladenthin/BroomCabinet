@@ -83,7 +83,7 @@ from common import (BOOKKEEPING_FILES, CHECKED_EXT, EMPTY_SHA256, INDEX_FILE, MA
                     NEVER_CONTENT_DIRS, ZERO_PROBE, file_extension, find_manifests, human,
                     is_all_zero, is_partial, long_path, looks_like_a_page, magic_mismatch,
                     declared_length, parse_listing, plural, read_manifest,
-                    relative_to, say, sha256_file, size_agrees, split_archive)
+                    relative_to, say, sha256_file, size_agrees, split_archive, walk_every_dir)
 
 # THE COST THESE CHECKS WERE WRITTEN FOR, kept here because it is this collection's, not the
 # library's. On 2026-08-23 one outage left 11 half-finished downloads; fifteen saved HTTP error
@@ -258,7 +258,7 @@ def walk(root, report=None):
     and it defaults to None so nothing prints unless a caller asks.
     """
     seen, n = None, 0
-    for dirpath, dirnames, names in os.walk(root):
+    for dirpath, dirnames, names in walk_every_dir(root):
         dirnames[:] = [d for d in dirnames if d not in NEVER_CONTENT_DIRS]
         for name in names:
             p = os.path.join(dirpath, name)

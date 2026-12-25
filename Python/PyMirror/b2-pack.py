@@ -119,7 +119,7 @@ import time
 from common import (BOOKKEEPING_FILES, DIGESTS, INDEX_FILE, MANIFEST_FILES, MIRROR_ROOT,
                     SFV_FILE, exists, find_tool,
                     human, long_path, parse_size, read_index, read_sfv, relative_to, say,
-                    split_archive)
+                    split_archive, walk_every_dir)
 
 # THE VOLUME SIZE IS THE OWNER'S AND IT IS 199 MiB, MEASURED RATHER THAN RECALLED. It was
 # 24 200 000 000 bytes until 2026-10-04, then 995 000 000 for a few hours, and that middle figure
@@ -1196,7 +1196,7 @@ def empty_directories(root, archive, unit):
     """
     out = []
     base = os.path.join(root, archive)
-    for dirpath, dirnames, filenames in os.walk(base):
+    for dirpath, dirnames, filenames in walk_every_dir(base):
         if filenames or dirnames:
             continue
         # relative_to AND NOT os.path.relpath, which NORMALISES and strips a trailing dot.

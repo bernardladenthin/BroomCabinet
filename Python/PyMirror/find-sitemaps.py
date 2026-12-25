@@ -45,7 +45,7 @@ import urllib.parse
 
 from common import (MIRROR_ROOT, BOOKKEEPING_FILES, Pacer, exists, host_of, http_try,
                     content_root, read_gone, relative_to, safe_name,
-                    load_mirror, long_path, under_site)
+                    load_mirror, long_path, under_site, walk_every_dir)
 from robots import robots_verdict, sitemaps
 
 LOC = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>", re.I)
@@ -110,7 +110,7 @@ def held_paths(archive_dir):
     the operator's sitemap naming `readme.` read as MISSING.
     """
     out = set()
-    for dirpath, _dirs, names in os.walk(archive_dir):
+    for dirpath, _dirs, names in walk_every_dir(archive_dir):
         for name in names:
             if name in BOOKKEEPING_FILES or name.startswith("."):
                 continue

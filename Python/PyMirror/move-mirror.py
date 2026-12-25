@@ -49,7 +49,7 @@ import stat
 import sys
 import time
 
-from common import long_path, relative_to
+from common import long_path, relative_to, walk_every_dir
 
 # Set by main() from the two positional arguments. Deliberately without defaults: this tool moves
 # whole trees, and a default would be a guess about where terabytes go.
@@ -64,7 +64,12 @@ PROBE = ".case-probe"
 # The probe is removed in a finally, but a process killed between the create and the remove would
 # leave one behind -- and this tool proves a move by comparing counts on both sides, so one stray
 # file is the difference between "identical" and "do not delete SRC".
-SKIP_FILES = {PROBE, PROBE.upper()}
+#
+# THE LOCK IS THE SAME CASE AND IS THERE EVERY TIME: main() holds it in DST until it exits, so a move
+# of a whole tree counted one file more at the target and never ended "identical". Only --only,
+# which walks below it, was spared.  [2026-12-25]
+LOCK = ".move-mirror.lock"
+SKIP_FILES = {PROBE, PROBE.upper(), LOCK}
 
 
 def case_sensitive(path):
@@ -97,6 +102,17 @@ def case_sensitive(path):
                 pass
 
 
+def refuse_unreadable(exc):
+    """Stop at a directory the walk cannot read.
+
+    THE COMPARISON AT THE END CANNOT CATCH IT: both sides are walked by the same code, so files
+    missed at the source are missed at the target too, and "identical" would be the signal to
+    delete the tree that still holds them.
+    """
+    sys.exit("CANNOT READ %s (%s). Its files would be left behind unnoticed, so this stops here."
+             % (exc.filename, exc.__class__.__name__))
+
+
 def survey(root, base):
     """Walk `root`. -> ([relative dirs], files, bytes, {relative dir: colliding names in it}).
 
@@ -120,7 +136,7 @@ def survey(root, base):
     """
     dirs, files, total = [], 0, 0
     coll = {}
-    for dp, dn, fn in os.walk(root):
+    for dp, dn, fn in walk_every_dir(root, onerror=refuse_unreadable):
         dn[:] = [d for d in dn if d not in SKIP_DIRS]
         fn[:] = [f for f in fn if f not in SKIP_FILES]
         rel = relative_to(base, dp)
@@ -200,7 +216,7 @@ def main():
     # Neither failure announced itself: counts still rose, no exception was raised, and the
     # damage was only visible by hashing the destination against the index. A lock is cheap;
     # discovering this afterwards was not.
-    lock = os.path.join(DST, ".move-mirror.lock")
+    lock = os.path.join(DST, LOCK)
     if args.go:
         try:
             fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -261,7 +277,8 @@ def main():
     moved = skipped = copied = 0
     clashes = []
     pause_budget = int(args.pause_every_gb * 1e9)
-    for dp, dn, fn in os.walk(os.path.join(SRC, args.only) if args.only else SRC):
+    for dp, dn, fn in walk_every_dir(os.path.join(SRC, args.only) if args.only else SRC,
+                                onerror=refuse_unreadable):
         dn[:] = [d for d in dn if d not in SKIP_DIRS]
         fn[:] = [f for f in fn if f not in SKIP_FILES]
         rel = relative_to(SRC, dp)

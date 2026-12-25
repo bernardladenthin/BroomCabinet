@@ -43,7 +43,7 @@ import sys
 import tarfile
 import zipfile
 
-from common import long_path, relative_to
+from common import long_path, relative_to, walk_every_dir
 
 TAR_SUFFIXES = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz", ".tar.xz", ".txz")
 LZW_SUFFIXES = (".tar.z", ".z")
@@ -201,7 +201,7 @@ def main():
         sub = os.path.join(args.directory, entry)
         if os.path.isdir(sub):
             found = []
-            for root, _dirs, names in os.walk(sub):
+            for root, _dirs, names in walk_every_dir(sub):
                 for name in names:
                     found.append(os.path.join(root, name))
             groups.append((entry, found))

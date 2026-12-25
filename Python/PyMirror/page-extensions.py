@@ -67,7 +67,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (MIRROR_ROOT, BOOKKEEPING_FILES, file_extension, iter_archives,  # noqa: E402
                     looks_like_a_copy_of_a_page, looks_like_a_document, looks_like_a_page,
                     looks_like_html,
-                    parse_listing, plural, relative_to, say, url_extension)
+                    parse_listing, plural, relative_to, say, url_extension, walk_every_dir)
 
 # A stand-in for the archive's real source URL, which the stored tree does not record. Only its
 # PREFIX is ever compared, so the host name does no work -- what matters is that a page's own
@@ -151,7 +151,7 @@ def walk(root, only=None):
     corpus-coverage.py identically until 2026-09-23.
     """
     for name, archive in iter_archives(root, only):
-        for dirpath, _dirnames, files in os.walk(archive):
+        for dirpath, _dirnames, files in walk_every_dir(archive):
             for f in sorted(files):
                 if f in BOOKKEEPING_FILES:
                     continue

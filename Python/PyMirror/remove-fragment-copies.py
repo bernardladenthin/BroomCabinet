@@ -53,7 +53,7 @@ import sys
 
 
 from common import (MIRROR_ROOT, COMPLETE_MARKER, OWN_FILES, is_partial, isfile, long_path,
-                    relative_to)
+                    relative_to, walk_every_dir)
 
 
 def today():
@@ -65,12 +65,9 @@ def today():
 def sha(path):
     h = hashlib.sha256()
     try:
-        fh = io.open(path, "rb")
+        fh = io.open(long_path(path), "rb")
     except OSError:
-        try:
-            fh = io.open(long_path(path), "rb")
-        except OSError:
-            return None
+        return None
     with fh:
         for c in iter(lambda: fh.read(1 << 20), b""):
             h.update(c)
@@ -79,12 +76,9 @@ def sha(path):
 
 def size_of(p):
     try:
-        return os.path.getsize(p)
+        return os.path.getsize(long_path(p))
     except OSError:
-        try:
-            return os.path.getsize(long_path(p))
-        except OSError:
-            return 0
+        return 0
 
 
 def classify(dirpath, name):
@@ -105,7 +99,7 @@ def classify(dirpath, name):
 
 def measure(base):
     n = b = 0
-    for dp, _d, fs in os.walk(base):
+    for dp, _d, fs in walk_every_dir(base):
         top = os.path.normcase(dp) == os.path.normcase(base)
         for f in fs:
             if is_partial(f) or (top and f in OWN_FILES):
@@ -198,7 +192,7 @@ def main():
     kept = {}
     for a in names:
         base = os.path.join(args.root, a)
-        for dp, _d, fs in os.walk(base):
+        for dp, _d, fs in walk_every_dir(base):
             for f in fs:
                 if "#" not in f or is_partial(f):
                     continue
@@ -246,13 +240,12 @@ def main():
                 continue
             if args.backup:
                 flat = relative_to(args.root, p).replace("/", "__").replace("#", "_HASH_")
-                shutil.copy2(p, os.path.join(args.backup, flat[-180:]))
+                shutil.copy2(long_path(p), os.path.join(args.backup, flat[-180:]))
             rel_gone = relative_to(base, p)
             rel_kept = relative_to(base, stem)
-            try:
-                os.remove(p)
-            except OSError:
-                os.remove(long_path(p))
+            # THE PREFIXED PATH ONLY. The plain one was tried first until 2026-12-25, and below a
+            # directory named `x.` it removes the file of the same name below `x` instead.
+            os.remove(long_path(p))
             pairs.append((rel_gone, rel_kept))
             n_a += 1
         gone += n_a

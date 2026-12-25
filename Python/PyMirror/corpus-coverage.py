@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (MIRROR_ROOT, BOOKKEEPING_FILES, FRAME_RE, IMG_SRC, LIGHTTPD_RE,  # noqa: E402
                     LINK_ODD_RE, LINK_RE, PRE_RE, ROW_RE, is_child_link,
                     iter_archives, looks_like_a_page, parse_listing, plural, say,
-                    strip_fragment)
+                    strip_fragment, walk_every_dir)
 
 MAX_BYTES = 2 << 20          # a page larger than this is not a listing; reading it all is waste
 
@@ -91,7 +91,7 @@ def walk(root, only=None, sample=0):
     """
     for name, archive in iter_archives(root, only):
         seen = 0
-        for dirpath, _dirnames, files in os.walk(archive):
+        for dirpath, _dirnames, files in walk_every_dir(archive):
             for f in sorted(files):
                 if f in BOOKKEEPING_FILES or not looks_like_a_page(f):
                     continue

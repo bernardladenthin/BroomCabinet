@@ -42,7 +42,7 @@ import sys
 # RENAMED 2026-09-22: these were INDEX_FILE and SUMS_FILE here and in mirror.py, where
 # they name DIFFERENT files. One identifier, two meanings, in one directory.
 from common import (COLLECTION_INDEX, COLLECTION_SUMS, hash_tree, human,
-                    long_path, read_index, relative_to, same_mtime, write_index)
+                    long_path, read_index, relative_to, same_mtime, walk_every_dir, write_index)
 
 # Top-level directories skipped unless --skip says otherwise. `mirror` is here because a mirror
 # tree carries its own manifest and must not be described twice; `__pycache__` is not content.
@@ -51,7 +51,7 @@ SKIP_TOP = {"mirror", "__pycache__"}
 
 def iter_collection(root, skip):
     """Yield (relative path, absolute path) for every file the manifest should cover."""
-    for dirpath, dirnames, names in os.walk(root):
+    for dirpath, dirnames, names in walk_every_dir(root):
         top = os.path.normcase(dirpath) == os.path.normcase(root)
         dirnames[:] = [d for d in dirnames
                        if d != "__pycache__" and not (top and d in skip)]

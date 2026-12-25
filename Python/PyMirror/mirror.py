@@ -1383,6 +1383,9 @@ Three consequences, each of which has already happened here:
     directory (the OS normalises for it) and counts its files once -- but a hand-written "and
     now add the extended-path listing" on top counts them twice. Both mistakes were made within
     ten minutes of each other, in opposite directions.
+    MEASURED AGAIN 2026-12-25, and os.walk() does NOT descend: without the prefix the directory
+    is skipped in silence, or a neighbour of the shorter name is listed twice in its place.
+    common.walk_every_dir() enters it, and every tool here walks with that.
 
   * WRITING NEEDS THE PREFIX OR THE FILE VANISHES QUIETLY. os.makedirs() without it creates the
     NORMALISED name, and the subsequent open() of the un-normalised file path then fails with

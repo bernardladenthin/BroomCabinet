@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-from common import MIRROR_ROOT, COMPLETE_MARKER, iter_archives
+from common import MIRROR_ROOT, COMPLETE_MARKER, iter_archives, walk_every_dir
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HELD_HEADER = "HELD                                    files      size   note"
@@ -97,7 +97,7 @@ def unmarked_archives(root):
     for name, path in iter_archives(root):
         if os.path.isfile(os.path.join(path, COMPLETE_MARKER)):
             continue
-        n = sum(len(files) for _dp, _dn, files in os.walk(path))
+        n = sum(len(files) for _dp, _dn, files in walk_every_dir(path))
         if n:
             out.append((name, n))
     return out

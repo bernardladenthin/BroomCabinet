@@ -44,7 +44,8 @@ import sys
 import urllib.parse
 
 from common import (MIRROR_ROOT, BOOKKEEPING_FILES, COLLISION_DROPPED, FRAME_RE, IMG_SRC,
-                    LINK_ODD_RE, exists, load_mirror, looks_like_a_page)
+                    LINK_ODD_RE, exists, load_mirror, long_path, looks_like_a_page,
+                    walk_every_dir)
 
 
 # href as the FIRST attribute -- what mirror.py's LINK_RE matched, and for a long time all it
@@ -72,12 +73,12 @@ SKIP_SCHEME = ("http://", "https://", "//", "data:", "mailto:", "javascript:", "
 
 def pages_of(base):
     """-> (relative dir, filename, body) for every stored HTML page under `base`."""
-    for dirpath, _dirnames, names in os.walk(base):
+    for dirpath, _dirnames, names in walk_every_dir(base):
         for n in names:
             if n in BOOKKEEPING_FILES or not looks_like_a_page(n):
                 continue
             try:
-                yield dirpath, n, io.open(os.path.join(dirpath, n),
+                yield dirpath, n, io.open(long_path(os.path.join(dirpath, n)),
                                           encoding="utf-8", errors="replace").read()
             except OSError:
                 continue

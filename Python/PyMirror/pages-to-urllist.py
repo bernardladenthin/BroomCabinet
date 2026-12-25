@@ -54,9 +54,9 @@ import urllib.parse
 
 from common import (MIRROR_ROOT, BOOKKEEPING_FILES, IMG_SRC, LINK_ODD_RE, GONE_FILE,
                     REFUSED_FILE, content_root, exists, is_extension_only,
-                    load_mirror, safe_name,
+                    load_mirror, long_path, safe_name,
                     looks_like_a_page, read_gone, read_refused, relative_to,
-                    strip_cache_buster, under_site)
+                    strip_cache_buster, under_site, walk_every_dir)
 
 # Both are the library's, written out here character for character until 2026-09-23.
 HREF = LINK_ODD_RE
@@ -144,13 +144,13 @@ def main():
     base = base.rstrip("/") + "/"
 
     named, pages = {}, 0
-    for dirpath, _d, names in os.walk(root):
+    for dirpath, _d, names in walk_every_dir(root):
         for f in names:
             if f in BOOKKEEPING_FILES or not looks_like_a_page(f):
                 continue
             pages += 1
             try:
-                body = io.open(os.path.join(dirpath, f),
+                body = io.open(long_path(os.path.join(dirpath, f)),
                                encoding="utf-8", errors="replace").read()
             except OSError:
                 continue
