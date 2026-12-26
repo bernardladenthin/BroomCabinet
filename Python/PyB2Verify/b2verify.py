@@ -100,6 +100,9 @@ variable B2VERIFY_CONFIG. It holds the credentials or points to them, so it must
                                             optional; the file with the vault's passphrase
                                             (default: <localRoot>/<bucket>/<directory>.key)
 
+In every path '~' and environment variables (%NAME% on Windows, $NAME) are expanded, and a relative
+path is relative to the configuration, so one file can serve several machines and users.
+
 CRYPTOMATOR VAULTS. The bucket holds a vault in <directory>; locally the same files lie in clear
 in <localRoot>/<bucket>/<directory>. B2's checksums describe the ciphertext, which never repeats,
 so they cannot be compared with local ones. For such a bucket:
@@ -174,6 +177,13 @@ def load_properties(path: Path) -> dict[str, str]:
     return props
 
 
+def config_path_value(value: str, config_path: Path) -> Path:
+    """A path from the configuration: '~' and environment variables are expanded, a relative path is
+    relative to the configuration -- so one file can serve several machines and user names."""
+    path = Path(os.path.expanduser(os.path.expandvars(value)))
+    return path if path.is_absolute() else config_path.parent / path
+
+
 def load_credentials(props: dict[str, str], config_path: Path, key_file: str | None) -> tuple[str, str]:
     """keyId and applicationKey: from the key file (--key-file, else keyFile=), else the configuration.
 
@@ -186,9 +196,7 @@ def load_credentials(props: dict[str, str], config_path: Path, key_file: str | N
     key_file = key_file or props.get("keyFile")
     source, where = props, config_path
     if key_file:
-        where = Path(os.path.expanduser(os.path.expandvars(key_file)))
-        if not where.is_absolute():
-            where = config_path.parent / where
+        where = config_path_value(key_file, config_path)
         source = load_properties(where)
     by_name = {k.lower(): v for k, v in source.items()}
     values = []
@@ -580,7 +588,7 @@ class Context:
         config = args.config or os.environ.get(CONFIG_ENV)
         if not config:
             fail(f"no configuration: pass --config FILE or set {CONFIG_ENV}")
-        config_path = Path(config).resolve()
+        config_path = self.config_path = Path(config).resolve()
         self.props = load_properties(config_path)
         self.props["keyId"], self.props["applicationKey"] = load_credentials(
             self.props, config_path, getattr(args, "key_file", None))
@@ -598,16 +606,18 @@ class Context:
         needs_root = LOCAL_COMMANDS | ({"compare", "vault"} if self.folder_records else set())
         if not root and args.command in needs_root:
             fail(f"'localRoot' is missing in {config_path} ({args.command} reads the local files)")
-        self.local_root = Path(root) if root else None
-        self.state_dir = Path(self.props.get("stateDir") or config_path.parent)
+        self.local_root = config_path_value(root, config_path) if root else None
+        self.state_dir = config_path_value(self.props.get("stateDir") or ".", config_path)
         self.checksum_dir = self.state_dir / "checksums"
-        self.report_dir = Path(args.report_dir or self.props.get("reportDir") or self.state_dir / "reports")
+        report_dir = self.props.get("reportDir")
+        self.report_dir = args.report_dir or (
+            config_path_value(report_dir, config_path) if report_dir else self.state_dir / "reports")
         self.excludes = split_list(self.props.get("exclude", ""))
         self.flat_buckets = set(split_list(self.props.get("flatBuckets", "")))
         self.ignore_dirs = SKIP_DIRS | set(split_list(self.props.get("ignoreDirs", "")))
         self.vaults = parse_vaults(self.props.get("vaults", ""))
         # A bucket whose directory is not <localRoot>/<bucket>: bucketDir.<bucket>=<path>.
-        self.bucket_dirs = {k[len("bucketDir."):]: Path(v) for k, v in self.props.items()
+        self.bucket_dirs = {k[len("bucketDir."):]: config_path_value(v, config_path) for k, v in self.props.items()
                             if k.startswith("bucketDir.") and v}
         # Buckets whose top-level folders each carry their own record (five manifests and a state
         # file) instead of the bucket directory as a whole -- archive collections packed per folder.
@@ -696,7 +706,7 @@ class Context:
     def vault_key(self, bucket: str, directory: str) -> Path:
         explicit = self.props.get(f"vaultKey.{bucket}/{directory}")
         if explicit:
-            return Path(explicit)
+            return config_path_value(explicit, self.config_path)
         if self.local_root is None and bucket not in self.bucket_dirs:
             fail(f"no passphrase file for the vault {bucket}/{directory}: set "
                  f"'vaultKey.{bucket}/{directory}' or 'localRoot'")

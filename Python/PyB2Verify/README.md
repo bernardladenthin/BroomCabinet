@@ -66,6 +66,9 @@ The configuration is a properties file **outside this repository**; it holds the
     subfolderRecords=example-archive        optional; buckets whose top-level folders each keep
                                             their own record (see below)
 
+In every path `~` and environment variables (`%NAME%` on Windows, `$NAME`) are expanded, and a
+relative path is relative to the configuration, so one file can serve several machines and users.
+
 The checksum and report directories may live inside `localRoot`; they are recognised by their
 configured path and never taken for a bucket. Pass the file with `--config FILE`, or set
 `B2VERIFY_CONFIG` once in a small wrapper script.

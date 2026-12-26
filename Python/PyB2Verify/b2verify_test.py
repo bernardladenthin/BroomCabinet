@@ -829,6 +829,43 @@ class KeyFileTest(unittest.TestCase):
         self.assertIn("'applicationKey' is missing", out)
 
 
+class ConfiguredPathTest(unittest.TestCase):
+    """Every path in the configuration: variables expanded, relative to the configuration."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name).resolve()
+        self.config = self.tmp / "b2.properties"
+
+    def context(self, lines: str, *extra: str) -> b2verify.Context:
+        self.config.write_text("keyId=x\napplicationKey=y\n" + lines, encoding="utf-8")
+        return b2verify.Context(b2verify.build_parser().parse_args(["check", *extra, "--config", str(self.config)]))
+
+    def test_variables_are_expanded(self):
+        with unittest.mock.patch.dict(os.environ, {"B2VERIFY_TEST_ROOT": self.tmp.as_posix()}):
+            ctx = self.context("localRoot=$B2VERIFY_TEST_ROOT/data\nstateDir=${B2VERIFY_TEST_ROOT}/state\n"
+                               "reportDir=$B2VERIFY_TEST_ROOT/out\nbucketDir.example-b=$B2VERIFY_TEST_ROOT/b\n"
+                               "vaultKey.example-v/films=$B2VERIFY_TEST_ROOT/films.key\n")
+            self.assertEqual(ctx.vault_key("example-v", "films"), self.tmp / "films.key")
+        self.assertEqual((ctx.local_root, ctx.state_dir, ctx.report_dir, ctx.bucket_dir("example-b")),
+                         (self.tmp / "data", self.tmp / "state", self.tmp / "out", self.tmp / "b"))
+
+    def test_a_relative_path_is_relative_to_the_configuration_not_to_the_working_directory(self):
+        (self.tmp / "example-bucket").mkdir()
+        (self.tmp / "delta").mkdir()
+        ctx = self.context("localRoot=.\nreportDir=delta\nvaultKey.example-v/films=keys/films.key\n")
+        self.assertEqual((ctx.local_root, ctx.state_dir, ctx.report_dir), (self.tmp, self.tmp, self.tmp / "delta"))
+        self.assertEqual(ctx.vault_key("example-v", "films"), self.tmp / "keys" / "films.key")
+        self.assertEqual(ctx.local_dirs(), {"example-bucket"})
+
+    def test_the_defaults_and_the_argument(self):
+        ctx = self.context("localRoot=data\n")
+        self.assertEqual((ctx.state_dir, ctx.report_dir), (self.tmp, self.tmp / "reports"))
+        other = self.tmp / "elsewhere"
+        self.assertEqual(self.context("localRoot=data\nreportDir=delta\n", "--report-dir", str(other)).report_dir, other)
+
+
 class OwnBucketsTest(unittest.TestCase):
     """One account, two local trees: without names each configuration takes only its own buckets."""
 
