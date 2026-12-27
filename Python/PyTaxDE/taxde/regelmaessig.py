@@ -418,7 +418,8 @@ def deckung(jahre: list) -> dict:
                 if a["von"]:
                     von, bis = max(date.fromisoformat(a["von"]), date(h.jahr, 1, 1)), min(date.fromisoformat(a["bis"]), date(h.jahr, 12, 31))
                     if von <= bis:
-                        je.setdefault(k["bezeichnung"], {})[a["datei"], von] = (von, bis, a.get("alter_saldo"), a.get("neuer_saldo"))
+                        je.setdefault(k["bezeichnung"], {})[a["datei"], von] = (
+                            von, bis, *(a.get("eigen") or (a.get("alter_saldo"), a.get("neuer_saldo"))))
     out = {}
     for konto, auszuege in je.items():
         liste = []

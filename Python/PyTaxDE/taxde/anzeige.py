@@ -15,6 +15,14 @@ A small HTTP server on 127.0.0.1 (nobody else can reach it) serves these and not
                   the household's annual report of that year, if there is one (taxde/geschaeftsbericht.py)
     /datei/<n>    a file one of the returns names as a receipt (or the YAML itself), by number
 
+Links to other pages (Fava with the books, say) come from `Viewer-Seiten.yaml` beside Steuererklärungen.json:
+
+    seiten:
+      Fava (Buchführung): "http://127.0.0.1:5000/"
+
+The data are read anew on every request, the program is not: after an update of PyTaxDE the viewer says that it has to
+be started again.
+
 Only files that a `belege:` list names can be fetched: the numbers come from the data just built, a
 path cannot be asked for. Without the server the viewer opens a Steuererklärungen.json by drag and drop;
 it shows everything then except the links to the files (a page from disk may not open other files).
@@ -27,6 +35,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .ergebnis import als_json
+from .rechner import laden
 from .gesamt import bauen, datei as gesamtdatei
 from .geschaeftsbericht import vorhandene
 from . import zipinhalt
@@ -34,6 +43,34 @@ from . import zipinhalt
 VIEWER = Path(__file__).with_name("viewer.html")
 BIBLIOTHEKEN = {"/echarts.min.js": "text/javascript; charset=utf-8", "/tabulator.min.js": "text/javascript; charset=utf-8",
                 "/tabulator.min.css": "text/css; charset=utf-8"}
+
+SEITEN = "Viewer-Seiten.yaml"
+
+
+def _programm() -> dict:
+    """The program's files and when each was written."""
+    return {p.name: p.stat().st_mtime_ns for p in VIEWER.parent.glob("*.py")}
+
+
+GELADEN = _programm()
+
+
+def seiten(ordner) -> dict:
+    """The links of Viewer-Seiten.yaml, a name and an address each; without the file none."""
+    p = gesamtdatei(ordner).with_name(SEITEN)
+    if not p.is_file():
+        return {}
+    try:
+        d = laden(p)
+    except Exception as fehler:                 # whatever is wrong with it: the returns are shown all the same
+        raise ValueError(f"{SEITEN}: {fehler}") from None
+    s = d.get("seiten") if isinstance(d, dict) else None
+    if not isinstance(s, dict) or set(d) != {"seiten"}:
+        raise ValueError(f"{SEITEN}: erwartet wird nur seiten: mit Name: Adresse je Zeile")
+    for name, adresse in s.items():
+        if urlparse(str(adresse)).scheme not in ("http", "https"):
+            raise ValueError(f"{SEITEN}: {name}: {adresse!r} ist keine Adresse mit http:// oder https://")
+    return {str(n): str(a) for n, a in s.items()}
 
 
 def _dateien(block: dict, schluessel: str) -> list:
@@ -55,14 +92,22 @@ def _dateien(block: dict, schluessel: str) -> list:
 
 
 def daten_mit_links(ordner):
-    """The data as `--json` would write it, plus `links`: file -> its address on this server, and
-    `berichte`: year -> the address of its annual report."""
+    """The data as `--json` would write it, plus `links`: file -> its address on this server,
+    `berichte`: year -> the address of its annual report, `seiten`: the links of Viewer-Seiten.yaml, and `neustart`
+    if the program changed since it was loaded."""
     d = bauen(ordner)
     dateien = {f for k, b in d["erklaerungen"].items() for f in _dateien(b, k)}
     for e in (d.get("regelmaessig") or {}).get("eintraege") or []:
         dateien |= {b["datei"] for z in e["zeitraeume"] for b in z["belege"]}
     dateien = sorted(dateien)
     d["berichte"] = {str(j): f"bericht/{j}" for j in vorhandene(gesamtdatei(ordner).parent)}
+    try:
+        if s := seiten(ordner):
+            d["seiten"] = s
+    except ValueError as fehler:
+        d["seiten_fehler"] = str(fehler)
+    if _programm() != GELADEN:
+        d["neustart"] = True
     d["links"] = {rel: f"datei/{i}" for i, rel in enumerate(dateien)}
     return d, dateien
 
@@ -113,7 +158,7 @@ def server(ordner, port=0):
 def anzeigen(ordner, port=0, browser=True) -> int:
     s = server(ordner, port)
     url = f"http://127.0.0.1:{s.server_address[1]}/"
-    print(f"Viewer: {url}  (Daten frisch aus den YAML-Dateien in {ordner}; beenden mit Strg+C)")
+    print(f"Viewer: {url}  (Daten frisch aus den YAML-Dateien in {ordner}; beenden mit Strg+C; nach einem Update von PyTaxDE neu starten)")
     if browser:
         webbrowser.open(url)
     try:

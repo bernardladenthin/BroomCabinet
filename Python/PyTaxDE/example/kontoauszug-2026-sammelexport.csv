@@ -1,0 +1,38 @@
+"Girokonten Zusammenfassungen",,,,,,,
+,,,,,,,
+"Konto (EUR)",,,,,,,
+"Aktuelle Kontodaten",,,,,,,
+"Kontonummer (IBAN)",DE00 0000,Eröffnungsdatum,01.01.2026,,,,
+,,Eröffnungskontostand,"0,00€",,,,
+,,Schlussguthaben,"1.070,00€",,,,
+---------,,,,,,,
+"Konto (CHF)",,,,,,,
+"Aktuelle Kontodaten",,,,,,,
+,,Schlussguthaben,"5,00€","4,75 CHF",,,
+---------,,,,,,,
+"Leer (EUR)",,,,,,,
+,,Schlussguthaben,"0,00€",,,,
+---------,,,,,,,
+"Girokonten Transaktionsnachweise",,,,,,,
+"Konto (EUR)",,,,,,,
+"Kontoauszug zu Transaktionen",,,,,,,
+Datum,Beschreibung,Kategorie,"Geld ein-/ausgezahlt",Guthaben,"Einbehaltene Steuer","Andere Steuern",Gebühren
+02.01.2026,"Einzahlung von Muster Person","Geld einzahlen","100,00€","100,00€","0,00€","0,00€","0,00€"
+05.01.2026,"Bäckerei Beispiel",Händler,"-30,00€","70,00€","0,00€","0,00€","0,00€"
+06.01.2026,"Umgetauscht in CHF",Umtausch,"-10,00€","60,00€","0,00€","0,00€","0,00€"
+07.01.2026,"Überweisung von Arbeitgeber GmbH",Andere,"1.010,00€","1.070,00€","0,00€","0,00€","0,69€"
+Gesamt,,,"1.070,00€",,"0,00€","0,00€","0,69€"
+---------,,,,,,,
+"Konto (CHF)",,,,,,,
+"Kontoauszug zu Transaktionen",,,,,,,
+Datum,Beschreibung,Kategorie,"Geld ein-/ausgezahlt","Geld ein-/ausgezahlt",Guthaben,Guthaben,Gebühren,Gebühren
+06.01.2026,"Umgetauscht in CHF",Umtausch,"10,00€","9,50 CHF","10,00€","9,50 CHF","0,00€","0,00 CHF"
+08.01.2026,"Kiosk Beispiel",Händler,"-5,10€","-4,75 CHF","5,00€","4,75 CHF","0,10€","0,09 CHF"
+Gesamt,,,"4,90€","4,75 CHF",,,"0,10€","0,09 CHF"
+---------,,,,,,,
+"Leer (EUR)",,,,,,,
+"Kontoauszug zu Transaktionen",,,,,,,
+Datum,Beschreibung,Kategorie,"Geld ein-/ausgezahlt",Guthaben,"Einbehaltene Steuer","Andere Steuern",Gebühren
+Gesamt,,,"0,00€",,"0,00€","0,00€","0,00€"
+---------,,,,,,,
+---------,,,,,,,

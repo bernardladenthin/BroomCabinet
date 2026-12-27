@@ -16,10 +16,13 @@ import unittest
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
+from types import SimpleNamespace
 
 from taxde import kontoauszug, wertkurve
-from taxde.haushalt import haushalt, ist_summen, summen, tilgungsplan, zinssatz_aus_laufzeit, zyklus_monate
+from taxde.buchfuehrung import befunde, buecher, uebersicht
+from taxde.haushalt import anzeige, haushalt, ist_summen, summen, tilgungsplan, zinssatz_aus_laufzeit, zyklus_monate
 from taxde.kontoauszug import Buchung, csv_buchungen, pdf_buchungen, zahl
+from taxde.regelmaessig import deckung
 from taxde.regeln import regeln
 from taxde.rechner import Rechner
 
@@ -176,6 +179,273 @@ class Kontoauszug(unittest.TestCase):
         self.assertEqual([(x.datum, x.betrag, x.text) for x in b], [(date(2026, 3, 2), D("-49.50"), "Lastschrift Stadtwerke"),
                                                                     (date(2026, 3, 15), D("1200.00"), "Gutschrift Arbeitgeber")])
         self.assertEqual(b[0].zweck, "02.03.2026 Abschlag 03/2026 Kundennummer 4711")
+
+    def test_the_day_on_a_line_of_its_own_and_the_minus_behind(self):
+        cfg = {"buchungstag": r"^Buchungsdatum: (?P<datum>\d\d\.\d\d\.\d{4})$",
+               "buchung": r"^(?P<text>\S.*?)\s{2,}\d\d\.\d\d\s+(?P<betrag>[\d.]*\d,\d\d-?)$",
+               "alter_saldo": r"Alter Kontostand vom \S+\s+(?P<betrag>[\d.]*\d,\d\d-?)",
+               "neuer_saldo": r"Neuer Kontostand vom \S+\s+(?P<betrag>[\d.]*\d,\d\d-?)"}
+        text = ("Alter Kontostand vom 28.02.2026      120,00-\n"
+                "Buchungsdatum: 01.03.2026\n"
+                "Stadtwerke AG               01.03            1.049,50-\n"
+                "Abschlag 03/2026\n"
+                "Buchungsdatum: 15.03.2026\n"
+                "Arbeitgeber GmbH            15.03                        2.200,00\n"
+                "Lohn März\n"
+                "Neuer Kontostand vom 31.03.2026      1.030,50\n")
+        alt, neu, b = pdf_buchungen(text, cfg, "Giro", "maerz.pdf")
+        self.assertEqual((alt, neu), (D("-120.00"), D("1030.50")))
+        self.assertEqual([(x.datum, x.betrag, x.text) for x in b], [(date(2026, 3, 1), D("-1049.50"), "Stadtwerke AG"),
+                                                                    (date(2026, 3, 15), D("2200.00"), "Arbeitgeber GmbH")])
+        self.assertEqual(b[0].zweck, "Abschlag 03/2026")
+        self.assertEqual(alt + sum(x.betrag for x in b), neu)
+        with self.assertRaises(ValueError):           # a booking before any day is an error, not a guess
+            pdf_buchungen("Stadtwerke AG               01.03            49,50-\n", cfg, "Giro")
+        with self.assertRaises(ValueError):           # buchungstag without its group
+            pdf_buchungen(text, {**cfg, "buchungstag": "^Buchungsdatum"}, "Giro")
+
+    # one file, several accounts: a summary first, then per account a title, a heading, its columns and a closing row
+    SAMMEL = ('"Zusammenfassung",,,,\n'
+              ',,,,\n'
+              '"Konto (EUR)",,,,\n'
+              '"Kontonummer",DE00 0000,"Eröffnet",01.01.2026\n'
+              ',,Schlussguthaben,"1.070,00€"\n'
+              '---------,,,,\n'
+              '"Umsätze",,,,\n'
+              '"Konto (EUR)",,,,\n'
+              '"Umsätze des Kontos",,,,\n'
+              'Datum,Beschreibung,Betrag,Guthaben,Gebühren\n'
+              '02.01.2026,"Einzahlung","100,00€","100,00€","0,00€"\n'
+              '05.01.2026,"Bäckerei","-30,00€","70,00€","0,00€"\n'
+              '07.01.2026,"Arbeitgeber GmbH","1.000,00€","1.070,00€","0,00€"\n'
+              'Gesamt,,"1.070,00€",,"0,00€"\n'
+              '---------,,,,\n'
+              '"Konto (CHF)",,,,\n'
+              '"Umsätze des Kontos",,,,\n'
+              'Datum,Beschreibung,Betrag,Betrag,Guthaben,Guthaben\n'
+              '03.01.2026,"Umtausch","10,00€","9,50 CHF","10,00€","9,50 CHF"\n'
+              '04.01.2026,"Kiosk","-5,10€","-4,75 CHF","4,90€","4,75 CHF"\n'
+              'Gesamt,,"4,90€","4,75 CHF",,\n'
+              '---------,,,,\n'
+              '"Leer (EUR)",,,,\n'
+              'Datum,Beschreibung,Betrag,Guthaben,Gebühren\n'
+              'Gesamt,,"0,00€",,"0,00€"\n')
+
+    def test_one_account_of_a_file_that_holds_several(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t, "sammel.csv")
+            p.write_text(self.SAMMEL, encoding="utf-8")
+            cfg = {"abschnitt": "Konto (EUR)", "datum": "Datum", "betrag": "Betrag", "text": "Beschreibung", "saldo": "Guthaben"}
+            b, bef, saldo = csv_buchungen(p, cfg, "Konto")
+            # the summary with the same title is passed over (a row with several cells before any column names),
+            # the row 'Gesamt' ends the section, the euro signs are read
+            self.assertEqual([(x.datum, x.betrag, x.text) for x in b], [(date(2026, 1, 2), D("100.00"), "Einzahlung"),
+                                                                        (date(2026, 1, 5), D("-30.00"), "Bäckerei"),
+                                                                        (date(2026, 1, 7), D("1000.00"), "Arbeitgeber GmbH")])
+            self.assertEqual((bef, saldo, b[0].saldo_vorher), ([], D("1070.00"), D("0.00")))
+            # a column name that comes twice: first the euro, then the account's own currency as 'Name (2)'
+            chf = {**cfg, "abschnitt": "Konto (CHF)"}
+            self.assertEqual([x.betrag for x in csv_buchungen(p, chf, "CHF")[0]], [D("10.00"), D("-5.10")])
+            b, bef, saldo = csv_buchungen(p, {**chf, "betrag": "Betrag (2)", "saldo": "Guthaben (2)"}, "CHF")
+            self.assertEqual(([x.betrag for x in b], bef, saldo), ([D("9.50"), D("-4.75")], [], D("4.75")))
+            # a section without rows is no error, a missing one and a missing column are
+            self.assertEqual(csv_buchungen(p, {**cfg, "abschnitt": "Leer (EUR)"}, "Leer")[0], [])
+            with self.assertRaises(ValueError) as e:
+                csv_buchungen(p, {**cfg, "abschnitt": "Leer (EUR)", "saldo": "Kontostand"}, "Leer")
+            self.assertIn("Spalte Kontostand", str(e.exception))
+            with self.assertRaises(ValueError) as e:
+                csv_buchungen(p, {**cfg, "abschnitt": "Depot"}, "Depot")
+            self.assertIn("Abschnitt 'Depot'", str(e.exception))
+
+    def test_amounts_with_their_currency_and_plain_files_as_before(self):
+        self.assertEqual([kontoauszug._csv_zahl(x) for x in ["17,99€", "-2,50 CHF", "EUR 3,00", "€ -1.234,56", "8,00"]],
+                         [D("17.99"), D("-2.50"), D("3.00"), D("-1234.56"), D("8.00")])
+        with self.assertRaises(ValueError):
+            kontoauszug._csv_zahl("zwölf €")
+        with tempfile.TemporaryDirectory() as t:       # without abschnitt: the first row holds the column names, as before
+            p = Path(t, "a.csv")
+            p.write_text('Datum,Text,Betrag\n01.02.2026,Laden,"-4,20 €"\n', encoding="utf-8")
+            b, bef, _ = csv_buchungen(p, {"datum": "Datum", "betrag": "Betrag", "text": "Text"}, "A")
+            self.assertEqual([(x.datum, x.betrag) for x in b], [(date(2026, 2, 1), D("-4.20"))])
+
+    def test_a_section_with_dates_in_another_format_is_an_error(self):
+        with tempfile.TemporaryDirectory() as t:        # not an empty or a shortened section
+            p = Path(t, "sammel.csv")
+            cfg = {"abschnitt": "Konto (EUR)", "datum": "Datum", "betrag": "Betrag", "text": "Beschreibung"}
+            for alt, neu in (("02.01.2026", "2026-01-02"), ("07.01.2026", "7. Jan. 2026")):
+                p.write_text(self.SAMMEL.replace(alt, neu), encoding="utf-8")
+                with self.assertRaises(ValueError) as e:
+                    csv_buchungen(p, cfg, "Konto")
+                self.assertIn("csv.datumsformat", str(e.exception))
+
+    def test_amounts_with_a_decimal_point_and_a_fee_of_their_own(self):
+        kopf = "Art,Produkt,Datum des Beginns,Datum des Abschlusses,Beschreibung,Betrag,Gebühr,Währung,Status,Kontostand\n"
+        zeilen = ("Einzahlung,Giro,2026-01-02 08:00:00,2026-01-02 08:00:05,Aufladung,\"1,200.00\",0.00,EUR,ABGESCHLOSSEN,1200.00\n"
+                  "Kartenzahlung,Giro,2026-01-03 09:00:00,2026-01-04 10:00:00,Bäckerei,-4.20,0.00,EUR,ABGESCHLOSSEN,1195.80\n"
+                  "Kartenzahlung,Giro,2026-01-04 09:00:00,,Hotel,-80.00,0.00,EUR,AUSSTEHEND,\n"
+                  "Kartenzahlung,Giro,2026-01-04 09:30:00,,Kiosk,-3.00,0.00,EUR,STORNIERT,\n"
+                  "Geldautomat,Giro,2026-01-05 09:00:00,2026-01-05 09:00:00,Bargeld,-100.00,2.00,EUR,ABGESCHLOSSEN,1093.80\n"
+                  "Einzahlung,Erspartes,2026-01-05 10:00:00,2026-01-05 10:00:00,Sparen,5.00,0.00,EUR,ABGESCHLOSSEN,5.00\n")
+        cfg = {"datum": "Datum des Abschlusses", "datumsformat": "%Y-%m-%d %H:%M:%S", "zahlenformat": "punkt",
+               "betrag": "Betrag", "gebuehr": "Gebühr", "text": "Beschreibung", "zweck": "Art", "saldo": "Kontostand",
+               "filter": {"Produkt": "Giro", "Währung": "EUR", "Status": "ABGESCHLOSSEN"}}
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t, "umsatz.csv")
+            p.write_text(kopf + zeilen, encoding="utf-8")
+            b, bef, saldo = csv_buchungen(p, cfg, "Karte")
+            self.assertEqual([(x.datum, x.betrag, x.text) for x in b], [(date(2026, 1, 2), D("1200.00"), "Aufladung"),
+                                                                        (date(2026, 1, 4), D("-4.20"), "Bäckerei"),
+                                                                        (date(2026, 1, 5), D("-102.00"), "Bargeld")])
+            self.assertEqual((bef, saldo, b[0].saldo_vorher), ([], D("1093.80"), D("0.00")))
+            ohne = {k: v for k, v in cfg.items() if k != "gebuehr"}       # the fee left out shows in the balance
+            self.assertEqual(len(csv_buchungen(p, ohne, "Karte")[1]), 1)
+            for falsch, wort in (({**cfg, "zahlenformat": "komma"}, "zahlenformat"),       # no -420 out of -4.20
+                                 ({**cfg, "zahlenformat": "englisch"}, "erlaubt: komma, punkt"),
+                                 ({**cfg, "gebuehr": "Entgelt"}, "Spalte Entgelt")):
+                with self.assertRaises(ValueError) as e:
+                    csv_buchungen(p, falsch, "Karte")
+                self.assertIn(wort, str(e.exception))
+
+    def test_an_amount_must_fit_its_number_format(self):
+        gut = {"komma": {"1.234,56": "1234.56", "1234,56": "1234.56", "-0,10": "-0.10", "- 6,88": "-6.88", "1.234.567": "1234567",
+                         "12\u00a0€": "12", "$ 3,00": "3.00"},
+               "punkt": {"1,234.56": "1234.56", "1234.56": "1234.56", "-0.10": "-0.10", "17.99€": "17.99", "-2.50 CHF": "-2.50",
+                         "1,234,567": "1234567", "8": "8"}}
+        schlecht = {"komma": ["-4.20", "10.00", "1.23,45", "1,234.56", "", "€", "12,50 Euro"],
+                    "punkt": ["-4,20", "10,00", "1,23.45", "1.234,56", "", "€", "12.50 Euro"]}
+        for f, werte in gut.items():
+            for text, betrag in werte.items():
+                with self.subTest(f, text=text):
+                    self.assertEqual(kontoauszug._csv_zahl(text, f), D(betrag))
+        for f, texte in schlecht.items():
+            for text in texte:
+                with self.subTest(f, text=text), self.assertRaisesRegex(ValueError, "zahlenformat"):
+                    kontoauszug._csv_zahl(text, f)
+
+    def test_section_and_its_accounts_through_the_household(self):
+        csv_ = {"datum": "Datum", "betrag": "Betrag", "text": "Beschreibung"}
+        with tempfile.TemporaryDirectory() as t:       # two accounts out of one file, each with its own bookings and balance
+            Path(t, "sammel.csv").write_text(self.SAMMEL, encoding="utf-8")
+            h = haushalt({"jahr": 2026, "haushalt": {
+                "konten": [{"bezeichnung": "Konto", "typ": "konto", "belege": ["sammel.csv"],
+                            "csv": {**csv_, "abschnitt": "Konto (EUR)", "saldo": "Guthaben"}},
+                           {"bezeichnung": "Konto CHF", "belege": ["sammel.csv"], "csv": {**csv_, "abschnitt": "Konto (CHF)"}},
+                           {"bezeichnung": "Leer", "belege": ["sammel.csv"], "csv": {**csv_, "abschnitt": "Leer (EUR)", "saldo": "Guthaben"}}],
+                "regeln": [{"muster": "Umtausch|Einzahlung", "umbuchung": True}, {"muster": ".", "kategorie": "x"}]}}, R, t)
+        self.assertEqual([(k["bezeichnung"], k["buchungen_im_jahr"]) for k in h.konten], [("Konto", 3), ("Konto CHF", 2), ("Leer", 0)])
+        self.assertEqual((h.konten[0]["saldo_anfang"], h.konten[0]["saldo_ende"]), (D("0.00"), D("1070.00")))
+        self.assertEqual([b.betrag for b in h.buchungen if b.umbuchung], [D("100.00"), D("10.00")])
+        self.assertEqual([(v["bezeichnung"], v["betrag"]) for v in h.vermoegen], [("Konto", D("1070.00"))])
+
+    def test_a_section_at_the_end_of_the_file_and_with_another_separator(self):
+        cfg = {"abschnitt": "Konto (EUR)", "datum": "Datum", "betrag": "Betrag", "text": "Text", "trennzeichen": ";", "kodierung": "cp1252"}
+        with tempfile.TemporaryDirectory() as t:       # no closing row; the title is only the first cell, not a text that holds it
+            p = Path(t, "sammel.csv")
+            p.write_text("Übersicht Konto (EUR)\nKonto (EUR)\nUmsätze\nDatum;Text;Betrag\n02.01.2026;Bäckerei;-1,50\n03.01.2026;Kiosk;-2,00",
+                         encoding="cp1252")
+            self.assertEqual([(x.text, x.betrag) for x in csv_buchungen(p, cfg, "K")[0]], [("Bäckerei", D("-1.50")), ("Kiosk", D("-2.00"))])
+
+    # the files in example/: a bank's file with several accounts, and the text of a PDF with the day on its own line
+    BEISPIELE = Path(__file__).resolve().parent / "example"
+    SPALTEN = {"datum": "Datum", "betrag": "Geld ein-/ausgezahlt", "text": "Beschreibung"}
+    FREMD = {**SPALTEN, "abschnitt": "Konto (CHF)", "saldo": "Guthaben (2)", "saldo_betrag": "Geld ein-/ausgezahlt (2)",
+             "saldo_euro": "Guthaben"}
+
+    def test_the_example_file_with_several_accounts(self):
+        p = self.BEISPIELE / "kontoauszug-2026-sammelexport.csv"
+
+        def lies(abschnitt, **weitere):
+            b, bef, saldo = csv_buchungen(p, {**self.SPALTEN, "abschnitt": abschnitt, **weitere}, "K")
+            return len(b), sum(x.betrag for x in b), saldo, len(bef)
+        self.assertEqual(lies("Konto (EUR)", saldo="Guthaben"), (4, D("1070.00"), D("1070.00"), 0))    # the fee is in the amount
+        self.assertEqual(lies("Konto (EUR)", saldo="Guthaben", gebuehr="Gebühren")[3], 1)              # taken off again: a finding
+        self.assertEqual(lies("Konto (CHF)", saldo="Guthaben"), (2, D("4.90"), D("5.00"), 1))          # 10.00 - 5.10 is not 5.00
+        self.assertEqual(lies("Konto (CHF)", betrag="Geld ein-/ausgezahlt (2)", saldo="Guthaben (2)"), (2, D("4.75"), D("4.75"), 0))
+        self.assertEqual(lies("Leer (EUR)", saldo="Guthaben"), (0, 0, None, 0))
+
+    def test_the_example_text_with_the_day_on_its_own_line(self):
+        text = (self.BEISPIELE / "kontoauszug-2026-buchungstag.txt").read_text(encoding="utf-8")
+        betrag = r"(?P<betrag>[\d.]*\d,\d\d-?)"
+        cfg = {"stand": r"Kontoauszug vom (?P<datum>\d\d\.\d\d\.\d{4})", "buchungstag": r"^Buchungsdatum: (?P<datum>\d\d\.\d\d\.\d{4})$",
+               "buchung": r"^(?P<text>\S.*?)\s{2,}\d\d\.\d\d\s+" + betrag + "$",
+               "alter_saldo": r"Alter Kontostand vom \S+\s+" + betrag, "neuer_saldo": r"Neuer Kontostand vom \S+\s+" + betrag}
+        alt, neu, b = pdf_buchungen(text, cfg, "Giro")
+        self.assertEqual((alt, [x.betrag for x in b], neu), (D("-120.00"), [D("-1049.50"), D("2200.00")], D("1030.50")))
+        self.assertEqual(kontoauszug.pdf_stand(text, cfg, "Giro"), "2026-03-31")
+
+    def test_another_currency_is_booked_in_euro_and_checked_in_its_own(self):
+        h = haushalt({"jahr": 2026, "haushalt": {
+            "konten": [{"bezeichnung": "Franken", "typ": "konto", "belege": ["kontoauszug-2026-sammelexport.csv"], "csv": self.FREMD}],
+            "regeln": [{"muster": "Umgetauscht", "umbuchung": True}, {"muster": ".", "kategorie": "x"}]}}, R, self.BEISPIELE)
+        k = h.konten[0]
+        self.assertEqual([b.betrag for b in h.buchungen], [D("10.00"), D("-5.10")])
+        self.assertEqual((k["saldo_anfang"], k["saldo_ende"], k["kursaenderung"], k["eigen"]), (D("0.00"), D("5.00"), D("0.10"), [D("0.00"), D("4.75")]))
+        self.assertEqual((k["auszuege"][0]["geht_auf"], h.vermoegen[0]["betrag"]), (True, D("5.00")))
+        self.assertFalse([x for x in h.befunde if "Saldo" in x or "fehlt ein Auszug" in x])
+
+    def test_another_currency_without_the_euro_balance_and_wrong_settings(self):
+        p = self.BEISPIELE / "kontoauszug-2026-sammelexport.csv"
+        ohne = {k: v for k, v in self.FREMD.items() if k != "saldo_euro"}
+        b, bef, saldo = csv_buchungen(p, ohne, "F")                    # checked, but the wealth in euro stays unknown
+        self.assertEqual((len(b), bef, saldo, b[0].saldo_vorher), (2, [], None, None))
+        h = haushalt({"jahr": 2026, "haushalt": {"konten": [{"bezeichnung": "F", "typ": "konto", "belege": [p.name], "csv": ohne}],
+                                                 "regeln": [{"muster": ".", "kategorie": "x"}]}}, R, self.BEISPIELE)
+        self.assertEqual((h.vermoegen, "saldo_ende" in h.konten[0], h.konten[0]["auszuege"][0]["geht_auf"]), ([], False, True))
+        for falsch, wort in (({k: v for k, v in ohne.items() if k != "saldo"}, "braucht csv.saldo"),
+                             ({k: v for k, v in self.FREMD.items() if k != "saldo_betrag"}, "csv.saldo_euro braucht beide"),
+                             ({**self.FREMD, "gebuehr": "Gebühren"}, "gehen nicht zusammen"),
+                             ({**self.FREMD, "saldo_euro": "Stand"}, "Spalte Stand")):
+            with self.subTest(wort), self.assertRaisesRegex(ValueError, wort):
+                csv_buchungen(p, falsch, "F")
+
+    # two years in another currency; the rate moves within them and between them
+    F_KOPF = "Datum;Text;Euro;Eigen;Stand;Stand eigen\n"
+    F_2025 = F_KOPF + "01.12.2025;Tausch;100,00;100,00;100,00;100,00\n20.12.2025;Kiosk;-11,00;-10,00;99,00;90,00\n"
+    F_2026 = F_KOPF + "05.01.2026;Kiosk;-12,00;-10,00;96,00;80,00\n10.02.2026;Tausch;24,00;20,00;120,00;100,00\n"
+
+    def zwei_jahre(self, eins, zwei, belege=("1.csv",), jahr2=("2.csv",)):
+        cfg = {"datum": "Datum", "text": "Text", "betrag": "Euro", "saldo": "Stand eigen", "saldo_betrag": "Eigen", "saldo_euro": "Stand",
+               "trennzeichen": ";"}
+        out = {}
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "1.csv").write_text(eins, encoding="utf-8")
+            Path(t, "2.csv").write_text(zwei, encoding="utf-8")
+            for jahr, b in ((2025, belege), (2026, jahr2)):
+                out[jahr] = haushalt({"jahr": jahr, "haushalt": {"konten": [{"bezeichnung": "Fremd", "typ": "konto", "belege": list(b), "csv": cfg}],
+                                      "regeln": [{"muster": "Tausch", "umbuchung": True}, {"muster": ".", "kategorie": "x"}]}}, R, t)
+        return out, buecher({"erklaerungen": {f"{j}.yaml": {"anzeige": {"jahr": j, "haushalt": anzeige(h)}} for j, h in out.items()}})
+
+    def test_the_rate_is_a_change_in_value_in_the_books(self):
+        h, b = self.zwei_jahre(self.F_2025, self.F_2026)
+        self.assertEqual([h[j].konten[0]["kursaenderung"] for j in h], [D("10.00"), D("0.00")])    # 0+100-11 -> 99; 108+12 -> 120
+        self.assertEqual(h[2026].konten[0]["saldo_anfang"], D("108.00"))                           # 90 at the rate of 5 January
+        self.assertEqual(befunde(b), [])
+        self.assertEqual([(u["wertaenderung"], u["reinvermoegen"], u["offen_teile"].get("Bestand")) for u in uebersicht(b)],
+                         [(D("10.00"), D("99.00"), None), (D("9.00"), D("120.00"), None)])         # 99 -> 108 on 1 January
+        # both files read in both years: the same wealth, whichever rate opens the year
+        h, b = self.zwei_jahre(self.F_2025, self.F_2026, ("1.csv", "2.csv"), ("1.csv", "2.csv"))
+        self.assertEqual([(k["saldo_anfang"], k["saldo_ende"]) for k in (h[2025].konten[0], h[2026].konten[0])],
+                         [(D("0.00"), D("99.00")), (D("99.00"), D("120.00"))])
+        self.assertEqual((befunde(b), h[2026].konten[0]["kursaenderung"]), ([], D("9.00")))
+
+    def test_the_rate_hides_no_missing_statement_and_no_lost_booking(self):
+        luecke = self.F_2026.replace("-10,00;96,00;80,00", "-10,00;84,00;70,00").replace("120,00;100,00", "108,00;90,00")
+        h, b = self.zwei_jahre(self.F_2025, luecke)                    # 90 at the end of 2025, 80 at the beginning of 2026
+        self.assertTrue([x for x in befunde(b) if "Bestand am 1. Januar" in x], befunde(b))
+        h, b = self.zwei_jahre(self.F_2025, luecke, jahr2=("1.csv", "2.csv"))
+        self.assertIn("Konto Fremd: 2.csv beginnt mit 80,00, der Auszug davor endete mit 90,00 (Stand eigen) -- fehlt ein Auszug?", h[2026].befunde)
+        h, _ = self.zwei_jahre(self.F_2025, self.F_2026)
+        daten = {"erklaerungen": {f"{j}.yaml": {"anzeige": {"jahr": j, "haushalt": anzeige(x)}} for j, x in h.items()}}
+        daten["erklaerungen"]["2026.yaml"]["anzeige"]["haushalt"]["buchungen"].pop()               # lost after the statement was read
+        self.assertTrue([x for x in befunde(buecher(daten)) if "Kontoauszug in Euro" in x])
+
+    def test_the_accounts_days_are_covered_in_its_own_currency(self):
+        def h(jahr, von, bis, eigen, euro):
+            return SimpleNamespace(jahr=jahr, konten=[{"bezeichnung": "F", "auszuege": [
+                {"datei": f"{jahr}.csv", "von": von, "bis": bis, "alter_saldo": D(euro[0]), "neuer_saldo": D(euro[1]), "eigen": [D(x) for x in eigen]}]}])
+        eins = h(2025, "2025-12-01", "2025-12-20", (0, 90), (0, 99))
+        self.assertEqual(len(deckung([eins, h(2026, "2026-01-05", "2026-02-10", (90, 100), (108, 120))])["F"]), 1)
+        self.assertEqual(len(deckung([eins, h(2026, "2026-01-05", "2026-02-10", (80, 100), (99, 120))])["F"]), 2)
 
     def test_a_statement_that_does_not_add_up_is_reported(self):
         texte = {"a.pdf": self.TEXT, "b.pdf": self.TEXT.replace("1.200,00", "1.100,00").replace("Alter Saldo 1.000,00", "Alter Saldo 2.100,00")}

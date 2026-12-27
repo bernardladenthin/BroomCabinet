@@ -13,6 +13,8 @@ WHAT IS BOOKED
     securities         a booking that pays a contract note: against the depot itself
     a valuation        an asset stated once a year (a house, a car, a pension contract, a depot with its notes): the
                        change the bookings do not explain is a change in value, `Einnahmen:Wertänderung`
+    another currency   an account whose statements check in its own currency: what its balance in euro changed by
+                       without a booking (`kursaenderung`), `Einnahmen:Wertänderung:Wechselkurs`
     everything else    what the data do not explain goes to `Eigenkapital:Offen`, marked `!`:
         Umbuchungen    money moved between own accounts -- both sides read, they cancel out; a rest means that
                        the other account's statements are missing
@@ -44,6 +46,7 @@ OFFEN = (KAPITAL, "Offen")
 OHNE_TYP = OFFEN + ("OhneTyp",)                   # the accounts whose statements are read, but without a `typ:`
 LIQUIDE = (AKTIVA, "Konto")                       # the accounts and the cash
 WERT = (EINNAHMEN, "Wertänderung")
+KURS = WERT + ("Wechselkurs",)
 ZINSEN = (AUSGABEN, "Zinsen")
 # valued, not moved: between two dates their value changes by itself (a depot too, if its contract notes are read).
 # Every other kind changes only by money moved to it
@@ -140,6 +143,7 @@ class _Bau:
         self.posten = {}                         # key -> account
         self.vergeben = {}                       # account -> the key it belongs to
         self.mit_auszug = set()                  # accounts with a known balance at the end of the year before
+        self.eigen = {}                          # accounts in another currency: their balance in it at the end of the year before
         self.letztes = None                      # the year before
 
     # ---- writing
@@ -223,6 +227,7 @@ class _Bau:
                          ab=a["ab"], stand=_tag(a["stand"]))
 
         self.mit_auszug = {n for n, k in konten.items() if "saldo_ende" in k}
+        self.eigen = {n: k["eigen"][1] for n, k in konten.items() if "kursaenderung" in k}
         self.letztes = jahr
         netto = h["summen"]["vermoegen"]["netto"]
         if depot:      # bought or sold after the last depot statement: the household still shows the value stated there
@@ -257,7 +262,10 @@ class _Bau:
                           f"{self.neujahr.year}{' zum Vermögen' if zaehlt else ''}", (ko, stand), (alt, -stand), offen=True)
         ko = self.posten[name]
         if "saldo_anfang" in k:
-            if alt == ko and name in self.mit_auszug:
+            if alt == ko and name in self.mit_auszug and "kursaenderung" in k and self.eigen.get(name) == k["eigen"][0]:
+                # nothing is missing, its own currency says: only the rate is another one
+                self.auf(self.neujahr, ko, k["saldo_anfang"], KURS, f"{name}: Wechselkurs zum Jahresanfang", False)
+            elif alt == ko and name in self.mit_auszug:
                 self.saldo(self.neujahr, ko, k["saldo_anfang"], "Bestand am 1. Januar")
             else:
                 self.auf(self.eroeffnung, ko, k["saldo_anfang"], self.gegen_neu, f"{name}: Bestand zum Jahresanfang", not self.erstes)
@@ -315,6 +323,12 @@ class _Bau:
     def _auszuege(self, name: str, k: dict, jahr: int):
         """Every statement's new balance, where no later booking falls on its last day."""
         auszuege = k.get("auszuege") or []
+        if "kursaenderung" in k:                 # in euro only the end of the year is known; the amount is the one read, not
+            if k["bis"]:                         # what is missing here, so that a lost booking still shows
+                tag = _tag(k["bis"])
+                self.satz(tag, f"{name}: Änderung des Wechselkurses", (self.posten[name], k["kursaenderung"]), (KURS, -k["kursaenderung"]))
+                self.saldo(tag + timedelta(days=1), self.posten[name], k["saldo_ende"], "Kontoauszug in Euro")
+            return
         for a, danach in zip(auszuege, auszuege[1:] + [None]):
             if a.get("neuer_saldo") is None or not a.get("bis") or _tag(a["bis"]).year != jahr:
                 continue

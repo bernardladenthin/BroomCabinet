@@ -376,6 +376,39 @@ class Anzeige(unittest.TestCase):
             s.shutdown()
             s.server_close()
 
+    def test_links_to_other_pages(self):
+        import tempfile
+
+        from taxde import anzeige
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t, anzeige.SEITEN)
+            self.assertNotIn("seiten", anzeige.daten_mit_links(t)[0])          # without the file as before
+            p.write_text('seiten:\n  Fava (Bücher): "http://127.0.0.1:5000/"\n', encoding="utf-8")
+            self.assertEqual(anzeige.daten_mit_links(t)[0]["seiten"], {"Fava (Bücher)": "http://127.0.0.1:5000/"})
+            for falsch in ('seiten: {Seite: "javascript:alert(1)"}', 'seiten: {Seite: "datei.html"}', "seiten: [a]", "seite: {}", "- a", "", "seiten: {a"):
+                with self.subTest(falsch):
+                    p.write_text(falsch, encoding="utf-8")
+                    d = anzeige.daten_mit_links(t)[0]                           # named, and the returns are still shown
+                    self.assertNotIn("seiten", d)
+                    self.assertIn(anzeige.SEITEN, d["seiten_fehler"])
+            p.unlink()
+            Path(t, "PyTaxDEConfig").mkdir()                                   # beside Steuererklärungen.json, wherever that is
+            Path(t, "PyTaxDEConfig", anzeige.SEITEN).write_text("seiten: {Seite: 'https://example.org/'}", encoding="utf-8")
+            self.assertEqual(anzeige.daten_mit_links(t)[0]["seiten"], {"Seite": "https://example.org/"})
+
+    def test_an_updated_program_asks_for_a_restart(self):
+        import tempfile
+        from unittest import mock
+
+        from taxde import anzeige
+        with tempfile.TemporaryDirectory() as t:
+            self.assertNotIn("neustart", anzeige.daten_mit_links(t)[0])
+            with mock.patch.object(anzeige, "GELADEN", {**anzeige.GELADEN, "kontoauszug.py": 0}):
+                self.assertTrue(anzeige.daten_mit_links(t)[0]["neustart"])
+        html = anzeige.VIEWER.read_text(encoding="utf-8")
+        self.assertIn("D.neustart", html)
+        self.assertIn("D.seiten_fehler", html)
+
     def test_viewer_loads_nothing_from_outside(self):
         html = (Path(gesamt.__file__).with_name("viewer.html")).read_text(encoding="utf-8")
         self.assertNotRegex(html, r"(?i)(src|href)\s*=\s*[\"']https?:")      # works offline

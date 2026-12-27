@@ -531,7 +531,8 @@ function render() {
   const su = U.summen || {};
   const todos = U.todos || [], baldTage = U.todo_bald_tage ?? 14;
   const todosOffen = todos.filter(x => !x.erledigt), todosFertig = todos.filter(x => x.erledigt);
-  let h = `<section><h2>Überblick</h2><div class="tsum">
+  let h = (D.neustart ? `<p><span class="badge warn">Neustart nötig</span> PyTaxDE wurde aktualisiert, dieser Viewer läuft noch mit dem alten Stand: beenden (Strg+C) und neu starten.</p>` : "") +
+    `<section><h2>Überblick</h2><div class="tsum">
       <div class="kpi"><span>Erklärungen</span><b>${su.jahre ?? 0}</b></div>
       <div class="kpi"><span>Einkommensteuer festgesetzt</span><b>${euro(su.festgesetzt)}</b></div>
       <div class="kpi"><span>Erstattungen gesamt</span><b>${euro(su.erstattung)}</b></div>
@@ -542,7 +543,8 @@ function render() {
     h += `<section><h2>Geschäftsberichte</h2><p class="lede">Der Haushalt als Jahresbericht: Bilanz, Einnahmen und Ausgaben, Ausblick. Zum Lesen und Drucken.</p><p>` +
       berichte.map(([j, href]) => `<a class="knopf" href="${esc(href)}" target="_blank" rel="noopener">Geschäftsbericht ${esc(j)}</a>`).join(" ") + `</p></section>`;
   }
-  const seiten = Object.entries(D.seiten || {});                // set by whoever publishes the page: a name and its address
+  if (D.seiten_fehler) h += `<p><span class="badge cap">Fehler</span> ${esc(D.seiten_fehler)}</p>`;
+  const seiten = Object.entries(D.seiten || {});                // from Viewer-Seiten.yaml, or set by whoever publishes the page: a name and its address
   if (seiten.length) {
     h += `<section><h2>Mehr</h2><p>` + seiten.map(([n, href]) => `<a class="knopf" href="${esc(href)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(" ") + `</p></section>`;
   }
@@ -881,7 +883,7 @@ function render() {
         sp.text("Vertrag / Regel", "zuordnung", 200), sp.text("Verwendungszweck", "zweck", 320),
         { title: "Belege", field: "belege", headerSort: false, formatter: c => (c.getValue() || []).map(link).join("<br>") }],
         { gruppen: [["monat", "Monat"], ["gruppe", "Gruppe"], ["kategorie", "Kategorie"], ["konto", "Konto"], ["art", "zugeordnet über"]], hoehe: 560, groupStartOpen: false }));
-      h += falt(`Kontoauszüge (${a.konten.length} Konten)`, a.konten.map(k => `<h3>${esc(k.bezeichnung)}${k.saldo_anfang !== undefined ? ` · Saldo ${euro(k.saldo_anfang)} → ${euro(k.saldo_ende)}` : ""}</h3>` +
+      h += falt(`Kontoauszüge (${a.konten.length} Konten)`, a.konten.map(k => `<h3>${esc(k.bezeichnung)}${k.saldo_anfang !== undefined ? ` · Saldo ${euro(k.saldo_anfang)} → ${euro(k.saldo_ende)}` : ""}${k.kursaenderung !== undefined ? ` · davon Wechselkurs ${euro(k.kursaenderung)}` : ""}</h3>` +
         raster(k.auszuege.map(x => ({ ...x, saldo: x.geht_auf ? "geht auf" : "geht nicht auf" })), [sp.text("Auszug", "datei", 320), sp.datum("bis", "bis"), sp.zahl("Buchungen", "buchungen"),
           sp.geld("Summe", "summe"), sp.geld("alter Saldo", "alter_saldo", false), sp.geld("neuer Saldo", "neuer_saldo", false), sp.liste("Saldo", "saldo")])).join(""));
     }

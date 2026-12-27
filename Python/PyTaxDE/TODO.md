@@ -29,7 +29,7 @@ each changes behaviour or reaches well beyond that change.
 ## Statements and contracts (`taxde/kontoauszug.py`)
 
 - [ ] "No booking for a while" only for monthly contracts: one rule from the cycle for every contract.
-- [ ] Amounts in German notation only (`1.234,56`); a `zahlenformat:` for statements that write `1,234.56`.
+- [ ] `zahlenformat:` (amounts written `1,234.56`) is there for CSV only, not for PDF statements.
 - [ ] A text cache for PDFs on disk, so each run does not extract every statement again.
 - [ ] One resolver for receipt names (`kontoauszug.dateien`, `rechner.belege_pruefen`, `gesamt.belegstatus`
       resolve them in three ways).

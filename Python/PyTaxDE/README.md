@@ -446,6 +446,9 @@ haushalt:
       typ: konto
       belege: ["kontoauszug-2026-girokonto.csv"]
       csv: {datum: Buchungstag, betrag: Betrag, text: [Empfänger, Buchungstext], saldo: Saldo, trennzeichen: ";"}
+                                 # one file with several accounts: abschnitt: "<title row of the account>" (taxde/kontoauszug.py);
+                                 # amounts written 1,234.56: zahlenformat: punkt; a column with fees: gebuehr: <column>;
+                                 # another currency, booked in euro: saldo_betrag:, saldo_euro: (balance checked in its own)
   regeln:                        # bookings no contract recognises; transfers between own accounts first
     - {muster: "Übertrag Tagesgeld", umbuchung: true}
     - {muster: "Supermarkt", kategorie: lebensmittel}
@@ -551,7 +554,8 @@ Vorlage.html` beside `Steuererklärungen.json`, else `taxde/geschaeftsbericht.vo
 for all years: `{% if vermoegen("Immobilien") %}` is about the house, `{% if not vermoegen("Immobilien") %}` about the rent before it. Once the folder has
 its own template, `--export` and `--alles` make the reports anew each time, from the year of its line `{% set ab_jahr = 2025 %}`
 on, and the viewer's overview links them. Whoever puts the viewer on a site of their own can add other pages to it there:
-`seiten` in its `daten.json`, a name and an address each.
+`seiten` in its `daten.json`, a name and an address each. For the local viewer (`--anzeigen`) they stand in
+`Viewer-Seiten.yaml` beside `Steuererklärungen.json`, e.g. `seiten: {Fava: "http://127.0.0.1:5000/"}`.
 
 | | [Beancount](https://github.com/beancount/beancount) `Haushalt.beancount` | [XBRL](https://www.xbrl.org/) `Haushalt.xbrl` with its taxonomy |
 |---|---|---|
