@@ -293,6 +293,45 @@ class ImLauf(unittest.TestCase):
         self.lauf("--alles")
         self.assertEqual(datei.stat().st_mtime_ns, vorher)                   # the same report is not written again
 
+    def test_checked_only_writes_nothing(self):
+        def stand():
+            return {p.relative_to(self.ordner).as_posix(): (p.read_bytes(), p.stat().st_mtime_ns) for p in self.ordner.rglob("*") if p.is_file()}
+        self.vorlage("{% set ab_jahr = 2024 %}<h2>{{ jahr }}</h2>")
+        for vorher in ("nichts", "alles da, aber alt"):
+            if vorher != "nichts":
+                self.lauf("--json")
+                self.lauf("--bericht")
+                for p in (*g.vorhandene(self.ordner).values(), self.ordner / export.ORDNER / "Haushalt.beancount"):
+                    p.write_text("alt", encoding="utf-8")
+            alt = stand()
+            for was in (["--export"], ["--bericht"], ["--bericht", "2025"], ["--alles"]):
+                with self.subTest(vorher, was=was):
+                    code, text = self.lauf(*was, "--nur-pruefen")
+                    self.assertEqual(stand(), alt)
+                    self.assertIn("Geschäftsbericht 2025.html: nur geprüft", text)
+                    self.assertIn("PyTaxDE: Kontostände und Reinvermögen in Ordnung", text)
+                    if was != ["--alles"]:                                   # that one asks for a Steuererklärungen.json too
+                        self.assertEqual(code, 0, text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):                                # one return instead of the folder
+            self.assertEqual(pytaxde.main([str(self.ordner / "2025.yaml"), "--export", "--nur-pruefen"]), 0)
+        self.assertEqual(stand(), alt)
+
+    def test_checked_only_still_finds_the_mistake(self):
+        self.vorlage("\n{{ ausgaben('gibtsnicht') }}")
+        code, text = self.lauf("--export", "--nur-pruefen")
+        self.assertEqual(code, 1)
+        self.assertIn("FEHLER: Geschäftsbericht nicht möglich: Geschäftsbericht Vorlage.html, Zeile 2", text)
+
+    def test_checked_only_needs_something_to_check(self):
+        for argv in ([], ["--json"], ["--alles", "--json"], ["--export", "--json"], ["--z3"], ["--pruefen"]):
+            with self.subTest(argv), contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as e:
+                    self.lauf(*argv, "--nur-pruefen")
+                self.assertEqual(e.exception.code, 2)
+                self.assertIn("--nur-pruefen gilt für", err.getvalue())
+        self.assertFalse((self.ordner / "Steuererklärungen.json").exists())
+
     def test_a_broken_template_is_not_in_order(self):
         self.lauf("--json")
         self.vorlage("\n{{ ausgaben('gibtsnicht') }}")

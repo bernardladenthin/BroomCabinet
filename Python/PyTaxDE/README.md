@@ -74,6 +74,7 @@ imports work without it.
     python pytaxde.py example --json [--jahr 2025]             write Steuererklärungen.json, or only those years' blocks
     python pytaxde.py <folder> --regelmaessig [--details]      regular receipts and bookings that are missing
     python pytaxde.py example --export                         the household's books as Beancount and XBRL, checked
+    python pytaxde.py example --export --nur-pruefen           the same, checked only: no file is written (also --bericht, --alles)
     python pytaxde.py example --gegenrechnung                  the tax worked out again by GETTSIM, if installed
     python pytaxde.py example --belegquote 10                  what share of the money has a receipt, and a sample to look at
     python pytaxde.py example --fehlerprobe                    plants errors in memory: which of them do the checks find?

@@ -717,15 +717,16 @@ def jahre_der_vorlage(vorlage: str, jahre, heute: date) -> list:
     return [j for j in sorted(jahre) if (int(m[1]) if m else 0) <= j <= heute.year]
 
 
-def schreiben(export: Path, ziel: Path, jahre=(), pruefungen=(), heute=None) -> list:
+def schreiben(export: Path, ziel: Path, jahre=(), pruefungen=(), heute=None, ablage=None) -> list:
     """Writes the reports into the folder `ziel`, from the files in the folder `export`: of `jahre`, else of the years the
-    template is for. A report that is the same as before is not touched. Their paths."""
+    template is for. A report that is the same as before is not touched. Their paths. `ablage`: a folder they go to
+    instead (to be checked only); the template is still the one in `ziel`."""
     vorlage = eigene_vorlage(ziel) or VORLAGE_MITGELIEFERT
     text, b = vorlage.read_text(encoding="utf-8"), aus_export(export)
     out = []
     for jahr in jahre or jahre_der_vorlage(text, b.jahre, heute or date.today()):
         neu = fuellen(text, Bericht(b, jahr, pruefungen, heute), vorlage.name).encode("utf-8")
-        datei = ziel / f"Geschäftsbericht {jahr}.html"
+        datei = (ablage or ziel) / f"Geschäftsbericht {jahr}.html"
         if not datei.is_file() or datei.read_bytes() != neu:
             datei.write_bytes(neu)
         out.append(datei)

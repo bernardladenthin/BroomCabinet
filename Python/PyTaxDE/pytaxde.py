@@ -368,17 +368,17 @@ def export_schreiben(daten, ordner) -> None:
         print(f"Buchführung nicht exportiert: {grund}")
 
 
-def berichte_schreiben(ordner, export_ordner, texte, pruefungen, jahre=()) -> int:
+def berichte_schreiben(ordner, export_ordner, texte, pruefungen, jahre=(), ablage=None) -> int:
     """The annual reports beside Steuererklärungen.json, from the two export files, and Arelle's word on them; without `jahre`
-    those the template asks for."""
+    those the template asks for. `ablage`: made in that folder instead, to be checked only."""
     from taxde import export, gesamt, geschaeftsbericht
     try:
-        dateien = geschaeftsbericht.schreiben(export_ordner, gesamt.datei(ordner).parent, jahre, pruefungen)
+        dateien = geschaeftsbericht.schreiben(export_ordner, gesamt.datei(ordner).parent, jahre, pruefungen, ablage=ablage)
     except ValueError as grund:
-        print(f"  FEHLER: Geschäftsbericht nicht geschrieben: {grund}")
+        print(f"  FEHLER: Geschäftsbericht nicht {'geschrieben' if ablage is None else 'möglich'}: {grund}")
         return 1
     for datei in dateien:
-        print(f"  {datei}")
+        print(f"  {datei}" if ablage is None else f"  {datei.name}: nur geprüft, nicht geschrieben")
     befunde = export.berichte_pruefen(dateien, texte) if dateien else None
     if befunde is not None:
         print(f"  Arelle: {'Die Zahlen in den Berichten (Inline XBRL) gehen auf' if not befunde else 'FEHLER'}")
@@ -387,9 +387,10 @@ def berichte_schreiben(ordner, export_ordner, texte, pruefungen, jahre=()) -> in
     return int(bool(befunde))
 
 
-def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
+def export_zeigen(ordner, schreiben=True, details=True, berichte=None, nur_pruefen=False) -> int:
     """Builds the books, has them checked and shows per year what explains the change in wealth. Then the annual reports:
-    of the years in `berichte`, without it (None) those of the folder's own template, if it has one. 1 if something fails."""
+    of the years in `berichte`, without it (None) those of the folder's own template, if it has one. 1 if something fails.
+    With `nur_pruefen` all of it is made and checked in a temporary folder, and nothing is written into this one."""
     import tempfile
     from taxde import export, gesamt, geschaeftsbericht
     daten = gesamt.bauen(ordner)
@@ -398,7 +399,7 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
         print(f"  {'FEHLER: ' if ist_fehler else 'nicht möglich: '}{grund}")
         return 1 if ist_fehler else 0
     texte, jahre, fehler = e
-    if schreiben:
+    if schreiben and not nur_pruefen:
         print(f"{export.schreiben(texte, gesamt.datei(ordner).parent / export.ORDNER)}: {', '.join(texte)}")
     with tempfile.TemporaryDirectory() as t:
         ziel = export.schreiben(texte, Path(t))
@@ -407,7 +408,7 @@ def export_zeigen(ordner, schreiben=True, details=True, berichte=None) -> int:
         auffaellige_zeigen(daten, details, [laden(y) for y in gesamt.finde_yamls(ordner)])
         if berichte is not None or geschaeftsbericht.eigene_vorlage(gesamt.datei(ordner).parent):
             print("\n  Geschäftsberichte:")
-            code = berichte_schreiben(ordner, ziel, texte, pruefungen, berichte or ()) or code
+            code = berichte_schreiben(ordner, ziel, texte, pruefungen, berichte or (), Path(t) if nur_pruefen else None) or code
     return code
 
 
@@ -706,9 +707,9 @@ def ordner_modus(a) -> int:
     if a.fehlerprobe is not None:
         return fehlerprobe_zeigen(ordner, yamls, a.fehlerprobe)
     if a.bericht is not None:
-        return export_zeigen(ordner, details=False, berichte=a.bericht)
+        return export_zeigen(ordner, details=False, berichte=a.bericht, nur_pruefen=a.nur_pruefen)
     if a.export:
-        return export_zeigen(ordner)
+        return export_zeigen(ordner, nur_pruefen=a.nur_pruefen)
     code = selbsttest_ordner(ordner, yamls, a.pruefen)
     return code if a.pruefen else 0
 
@@ -796,9 +797,9 @@ def alles(a, ordner, yamls) -> int:
     if regelmaessig.datei(ordner).exists():             # like the todos a hint: the return itself is in order
         schritt("Regelmäßige Belege")
         regelmaessig_zeigen(ordner, a.jahr or (), kurz=True)
-    # the exports are written by --json only. The annual reports always: nothing in them has to be accepted
+    # the exports are written by --json only. The annual reports always (but for --nur-pruefen): nothing in them has to be accepted
     schritt("Buchführung (Beancount, XBRL) und Geschäftsberichte")
-    if export_zeigen(ordner, schreiben=False, details=False):
+    if export_zeigen(ordner, schreiben=False, details=False, nur_pruefen=a.nur_pruefen):
         fehler.append("Buchführung")
     if a.mit_tests:
         schritt("Tests der Bibliothek (mit dem Privacy-Abgleich gegen diesen Ordner)")
@@ -830,6 +831,8 @@ def main(argv=None):
     ap.add_argument("--bericht", type=int, nargs="*", metavar="JAHR",
                     help="Ordner: die Geschäftsberichte des Haushalts aus dem Export und der Vorlage schreiben (HTML, druckbar), neben "
                          "Steuererklärungen.json; ohne JAHR die Jahre der Vorlage. Mit eigener Vorlage auch bei --export und --alles")
+    ap.add_argument("--nur-pruefen", action="store_true",
+                    help="mit --export, --bericht oder --alles: Buchführung und Geschäftsberichte nur prüfen, nichts schreiben")
     ap.add_argument("--gegenrechnung", action="store_true",
                     help="die Steuer mit GETTSIM nachrechnen, wenn es installiert ist (Umgebungsvariable PYTAXDE_GETTSIM); "
                          "Exit 1 bei einer Abweichung")
@@ -857,6 +860,8 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=0, help="Port des Viewers (Standard: ein freier)")
     ap.add_argument("--kein-browser", action="store_true", help="den Browser nicht selbst öffnen")
     a = ap.parse_args(argv)
+    if a.nur_pruefen and (a.json or not (a.export or a.alles or a.bericht is not None)):
+        ap.error("--nur-pruefen gilt für --export, --bericht und --alles, und nicht zusammen mit --json")
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except AttributeError:
@@ -880,10 +885,10 @@ def main(argv=None):
         return anzeigen(finde_gesamt(a.pfad), a.port, not a.kein_browser)
     if a.bericht is not None:
         from taxde.gesamt import finde_gesamt
-        return export_zeigen(finde_gesamt(a.pfad), details=False, berichte=a.bericht)
+        return export_zeigen(finde_gesamt(a.pfad), details=False, berichte=a.bericht, nur_pruefen=a.nur_pruefen)
     if a.export:
         from taxde.gesamt import finde_gesamt
-        return export_zeigen(finde_gesamt(a.pfad))
+        return export_zeigen(finde_gesamt(a.pfad), nur_pruefen=a.nur_pruefen)
     if a.gegenrechnung:
         from taxde.gesamt import finde_gesamt
         return gegenrechnung_zeigen(finde_gesamt(a.pfad), [a.pfad], jahre=[int(laden(a.pfad)["jahr"])])
