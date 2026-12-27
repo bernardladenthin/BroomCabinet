@@ -38,6 +38,7 @@ THIS FILE IS NOT SCANNED, because a detector has to spell out what it detects.
 """
 import os
 import re
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,6 +98,9 @@ WORD = re.compile(r"(?<![\w])(?:[^\W\d_][\w&-]{3,}|[A-ZÄÖÜ]{2,4})(?![\w])")
 NUMBER = re.compile(r"(?<![\w.,])\d[\d.,]*\d(?![\w])")
 KEY = re.compile(r"([\w-]+)\s*:(?:\s|$)")
 YEAR = range(1990, 2041)
+# the viewer's links (taxde/anzeige.py) are settings and no return: of them only the hosts count, and not this machine
+LINKS = "Viewer-Seiten.yaml"
+HOST = re.compile(r"https?://(?:[^\s/@\"']*@)?(?!(?:localhost|127\.[\d.]+)(?![\w.-]))([\w.-]+)", re.IGNORECASE)
 
 
 def _number(token: str) -> str | None:
@@ -131,6 +135,9 @@ def private_terms(folder: str) -> set[str]:
             if name.endswith((".yaml", ".yml")):
                 with open(os.path.join(root, name), encoding="utf-8", errors="replace") as f:
                     text = f.read()
+                if name == LINKS:
+                    terms |= tokens(" ".join(HOST.findall(text)))
+                    continue
                 keys |= {k.lower() for k in KEY.findall(text)}
                 terms |= tokens(text)
     orte = (folder, os.path.join(folder, "PyTaxDEConfig"))
@@ -167,6 +174,18 @@ class PrivacyTest(unittest.TestCase):
         self.assertTrue({"xyz-gerät", "xyz", "gerät"} <= tokens("wegen des XYZ-Geräts: XYZ-Gerät"))
         self.assertEqual(tokens("1,900 and 1.900 and 1900"), {"1900"})    # "and": too short a word
         self.assertEqual(KEY.findall(text), ["arbeitgeber", "km"])
+
+    def test_of_the_viewers_links_only_foreign_hosts_count(self):
+        with tempfile.TemporaryDirectory() as t:
+            ort = os.path.join(t, "PyTaxDEConfig")
+            os.mkdir(ort)
+            with open(os.path.join(ort, LINKS), "w", encoding="utf-8") as f:
+                f.write("# Buchführung\nseiten:\n  Fava (Buchführung): 'http://127.0.0.1:5000/haushalt/'\n  Arelle: http://localhost:8080\n"
+                        "  Online: https://geheimname.example.org:8443/fava/\n  Fremd: http://localhost.zweitname.example/\n")
+            self.assertEqual(private_terms(t), {"geheimname", "example", "localhost", "zweitname"})
+            with open(os.path.join(t, "2026.yaml"), "w", encoding="utf-8") as f:      # a return is read as before
+                f.write("jahr: 2026\nfirma: Musterwerk http://127.0.0.1:5000/\n")
+            self.assertLessEqual({"musterwerk", "http", "5000"}, private_terms(t))
 
     def test_nothing_private_in_the_project(self):
         found = []
