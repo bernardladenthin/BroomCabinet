@@ -168,6 +168,7 @@ expected at `<root>\github.com\<owner>\<repo>`; the missing ones are listed
 under *On GitHub, not cloned here*, and the checks table gets one line per
 owner. Wikis and gists are not listed.
 
-Only the host folders given by `-Hosts` (default `github.com`, `gitlab.com`)
+Only the host folders given by `-Hosts` (default `github.com`, `gitlab.com`,
+`gist.github.com`)
 below `-Root` are checked in full. Exit code: 0 no warnings or errors,
 1 warnings, 2 errors.

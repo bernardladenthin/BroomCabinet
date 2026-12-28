@@ -20,7 +20,7 @@
 #            detached HEAD whose commits are all on a remote; -Online: tags that differ from
 #            origin or are not there, remote-tracking branches whose branch was deleted
 #
-# Usage: Test-RepoLayout.ps1 [-Root <folder>] [-Hosts github.com,gitlab.com] [-Online]
+# Usage: Test-RepoLayout.ps1 [-Root <folder>] [-Hosts github.com,gitlab.com,gist.github.com] [-Online]
 #                            [-GitHubOwner <owner>[,<owner>]]
 #                            [-InSyncOwner <owner>[,<owner>] [-BehindAllowed <path>[,<path>]]]
 #                            [-Report <file.md> | -NoReport] [-ArchivedList <file>]
@@ -32,7 +32,7 @@ param(
     [string]$Root = (Get-Location).Path,
     # Host folders below $Root that are checked; every other folder is only scanned for
     # repositories that are not in a host folder yet.
-    [string[]]$Hosts = @('github.com', 'gitlab.com'),
+    [string[]]$Hosts = @('github.com', 'gitlab.com', 'gist.github.com'),
     # Also compare every branch with its remote via git ls-remote (network, read-only).
     [switch]$Online,
     # Folders deeper than this below a host folder are reported instead of searched.
