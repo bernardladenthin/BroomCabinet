@@ -92,9 +92,17 @@ def fall(daten: dict, e):
                          "kranken": sv.get("kv_an", 0) - sv.get("zuschuss_kv", 0) - (0 if sfx else dec(v.get("erstattete_beitraege", 0))),
                          "pflege": sv.get("pv_an", 0) - sv.get("zuschuss_pv", 0), "arbeitslos": sv.get("av_an", D("0")) + mehr})
     ohne_kinder = s["zve"] + s.get("freibetraege_kinder", D("0"))
+    # GETTSIM weighs the allowances of all children against all their Kindergeld at once; § 31 does it child by child.
+    # Where that gives some children their allowances and not others, only those children go over: GETTSIM then
+    # checks the tax with and without them, and the children left out keep their Kindergeld in both.
+    abgezogen, alle = s.get("freibetraege_kinder", D("0")), s.get("freibetraege_kinder_alle", D("0"))
+    if 0 < abgezogen < alle:
+        kinderfreibetrag, kindergeld = abgezogen, s.get("kindergeld_hinzurechnung", D("0"))
+    else:
+        kinderfreibetrag, kindergeld = alle, sum((k["kindergeld"] for k in e.kinder), D("0"))
     f = {"personen": personen, "andere_einkuenfte": s["sonstige"] + s.get("vermietung", D("0")), "sonderausgaben": s["unbeschraenkt"],
          "weitere_abzuege": s["gde"] - s["beschraenkt"] - s["unbeschraenkt"] - ohne_kinder,
-         "kinderfreibetrag": s.get("freibetraege_kinder_alle", D("0")), "kindergeld": sum((k["kindergeld"] for k in e.kinder), D("0")),
+         "kinderfreibetrag": kinderfreibetrag, "kindergeld": kindergeld,
          "lohnersatz": s.get("progressionsvorbehalt", D("0"))}
     return f, {"einkuenfte": s["gde"], "vorsorge": s["beschraenkt"], "einkommen": ohne_kinder,
                "steuer": s["tarif"] + s.get("kindergeld_hinzurechnung", D("0"))}
