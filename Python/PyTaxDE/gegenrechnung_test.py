@@ -95,6 +95,24 @@ class Faelle(unittest.TestCase):
         self.assertEqual(g.vergleiche_fall(unser, {**gleich, "steuer": gleich["steuer"] + 5}, 1)[1], [])
         self.assertEqual(len(g.vergleiche_fall(unser, {**gleich, "steuer": gleich["steuer"] + 6}, 1)[1]), 1)
 
+    def test_children_are_weighed_one_by_one(self):
+        # two incomes of 58,000: the allowances pay off for the first child and not for the second (§ 31, child by
+        # child), so only the first child's allowances and Kindergeld go over; GETTSIM would weigh both at once
+        d = {"jahr": 2025, "veranlagung": "zusammen", **lohn(58000), "person_b": lohn(58000),
+             "kinder": [{"name": "Kind A", "geburt": dt.date(2015, 3, 1)}, {"name": "Kind B", "geburt": dt.date(2018, 6, 1)}]}
+        e = Rechner(d).rechnen()
+        s = e.simulation.werte
+        self.assertEqual((s["freibetraege_kinder"], s["freibetraege_kinder_alle"]), (9600, 19200))
+        f, unser = g.fall(d, e)
+        self.assertEqual((f["kinderfreibetrag"], f["kindergeld"]), (9600, e.kinder[0]["kindergeld"]))
+        self.assertEqual(unser["steuer"], s["tarif"] + e.kinder[0]["kindergeld"])
+        # with both children or with none, all of them go over as before
+        for brutto, frei in [(40000, 0), (70000, 19200)]:
+            d2 = {**d, **lohn(brutto), "person_b": lohn(brutto)}
+            f2, _ = g.fall(d2, Rechner(d2).rechnen())
+            self.assertEqual((f2["kinderfreibetrag"], f2["kindergeld"]), (19200, sum(k["kindergeld"] for k in e.kinder)))
+            self.assertEqual(Rechner(d2).rechnen().simulation.werte.get("freibetraege_kinder", 0), frei)
+
     def test_what_gettsim_cannot_say(self):
         def grund(d):
             return g.fall(d, Rechner(d).rechnen())
