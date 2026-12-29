@@ -61,7 +61,7 @@ class Basis(unittest.TestCase):
 class Selbst(Basis):
     def test_what_is_read_back_is_what_the_books_say(self):
         s = next(s for s in self.b.saetze if s.datum.year == 2024)
-        s.text, s.zweck = 'Müller "&" Çelik; <A>|B\t§\x00 Łódź 下 ' + "x" * 600, "50 %, a; b | c"
+        s.text, s.zweck = 'Café "&" Çelik; <A>|B\t§\x00 Łódź 下 ' + "x" * 600, "50 %, a; b | c"
         for name in standards.STANDARDS:
             with self.subTest(name):
                 self.assertEqual(self.schreiben(name)[1], [])

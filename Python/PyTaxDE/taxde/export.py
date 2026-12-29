@@ -58,9 +58,12 @@ def lauf(befehl: list) -> tuple:
 
 
 # run by the Python of the checking programs: exit 3 without lxml. A schema that names another one by its web address gets the
-# file of that name beside it; nothing is loaded from the net
+# file of that name beside it; nothing is loaded from the net. Started with -E and without the current folder in the path, so that
+# no file lying there is taken for a module; not with -I, that would also miss an lxml of `pip install --user`
 _LXML = """
-import json, sys
+import sys
+sys.path[:] = [p for p in sys.path if p]
+import json
 from pathlib import Path
 from urllib.parse import unquote
 try:
@@ -93,7 +96,7 @@ def gegen_schemata(paare: list):
     with tempfile.TemporaryDirectory() as t:
         liste = Path(t) / "liste.json"
         liste.write_text(json.dumps([(str(s), [str(d) for d in dateien]) for s, dateien in paare]), encoding="utf-8")
-        code, zeilen = lauf([python, "-I", "-c", _LXML, str(liste)])
+        code, zeilen = lauf([python, "-E", "-c", _LXML, str(liste)])
     return None if code == 3 else zeilen or ([f"Exit {code}"] if code else [])
 
 

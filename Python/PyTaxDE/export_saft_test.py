@@ -7,6 +7,7 @@
 """The books in the OECD's SAF-T 2.0 (taxde/export_saft.py): python export_saft_test.py"""
 import contextlib
 import io
+import os
 import shutil
 import sys
 import tempfile
@@ -148,6 +149,21 @@ class Saft(unittest.TestCase):
             self.assertTrue(kaputt)
         else:
             self.assertEqual((gut, anders, kaputt), (None, None, None))
+
+    def test_lxml_of_the_user_alone(self):
+        """`pip install --user lxml` is found, a file in the current folder is not taken for a module."""
+        umgebung = {"APPDATA": str(self.ordner), "HOME": str(self.ordner)}
+        with mock.patch.dict(os.environ, umgebung), mock.patch.object(export, "werkzeug", return_value=sys.executable):
+            _, zeilen = export.lauf([sys.executable, "-E", "-c", "import site; print(site.ENABLE_USER_SITE is False, site.getusersitepackages(), sep='\\n')"])
+            if zeilen[0] == "True" or not Path(zeilen[1]).is_relative_to(self.ordner):
+                self.skipTest("no packages of the user in this environment")
+            paket = Path(zeilen[1]) / "lxml"
+            paket.mkdir(parents=True)
+            (paket / "__init__.py").write_text("raise SystemExit(7)", encoding="utf-8")
+            (self.ordner / "json.py").write_text("raise SystemExit(9)", encoding="utf-8")
+            self.addCleanup(os.chdir, os.getcwd())
+            os.chdir(self.ordner)
+            self.assertEqual(export.gegen_schemata([]), ["Exit 7"])
 
     def test_the_command(self):
         for d in BEISPIELE.iterdir():
