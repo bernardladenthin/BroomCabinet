@@ -55,13 +55,31 @@ def _konto(k: tuple) -> str:
     return ":".join(k)
 
 
+def nummeriert(b: Buecher) -> list:
+    """[(number, entry)]: the same number in every export and for every choice of years."""
+    return list(enumerate(sorted(b.saetze, key=lambda s: s.datum), 1))
+
+
+def belege_je_buchung(daten: dict) -> dict:
+    out = {}
+    for block in daten["erklaerungen"].values():
+        for x in ((block.get("anzeige") or {}).get("haushalt") or {}).get("buchungen") or []:
+            if x.get("belege"):
+                out[x["datum"], x["betrag"], x["text"], x["datei"]] = ", ".join(x["belege"])
+    return out
+
+
+def beleg_zu(s, belege: dict) -> str:
+    return next((belege[k] for _, v in s.zeilen if (k := (s.datum.isoformat(), v, s.text, s.angaben.get("datei", ""))) in belege), "")
+
+
 def _journal(b: Buecher, belege: dict, jahre) -> list:
     out = []
-    for n, s in enumerate(sorted(b.saetze, key=lambda s: s.datum), 1):
+    for n, s in nummeriert(b):
         if jahre and s.datum.year not in jahre:
             continue
         datei = s.angaben.get("datei", "")
-        beleg = next((belege[k] for konto, v in s.zeilen if (k := (s.datum.isoformat(), v, s.text, datei)) in belege), "")
+        beleg = beleg_zu(s, belege)
         out += [(n, i, s.datum, _konto(k), v, s.text, s.zweck, datei, beleg, "ja" if s.offen else "") for i, (k, v) in enumerate(s.zeilen, 1)]
     return out
 
@@ -97,12 +115,7 @@ def _steuer(daten: dict, jahre) -> list:
 
 def tabellen(daten: dict, b: Buecher, jahre=()) -> dict:
     """{table: its rows}, of `jahre` or of all. Accounts only as far as the other tables name them."""
-    belege = {}
-    for block in daten["erklaerungen"].values():
-        for x in ((block.get("anzeige") or {}).get("haushalt") or {}).get("buchungen") or []:
-            if x.get("belege"):
-                belege[x["datum"], x["betrag"], x["text"], x["datei"]] = ", ".join(x["belege"])
-    journal, salden = _journal(b, belege, jahre), _salden(b, jahre)
+    journal, salden = _journal(b, belege_je_buchung(daten), jahre), _salden(b, jahre)
     konten = sorted({z[3] for z in journal} | {z[1] for z in salden})
     namen = {_konto(k): n for k, n in b.namen.items()}
     return {"Konten": [(k, namen.get(k, k.rsplit(":", 1)[-1]), k.split(":")[0]) for k in konten], "Journal": journal, "Salden": salden,

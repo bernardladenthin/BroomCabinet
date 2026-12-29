@@ -30,6 +30,8 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
                                                           gives, against the return line by line (taxde/amtlich.py)
     python pytaxde.py D:\data\Steuer --z3                     the books and returns as a tax auditor takes data over:
                                                           tables with index.xml (taxde/export_z3.py)
+    python pytaxde.py D:\data\Steuer --saft                   the books in the OECD's standard SAF-T 2.0, a file per year
+                                                          (taxde/export_saft.py)
     python pytaxde.py D:\data\Steuer --belegquote [25]        how much of the money a receipt stands for, and a sample of
                                                           bookings to look at by hand (taxde/belegquote.py)
     python pytaxde.py D:\data\Steuer --fehlerprobe [1000]     plants errors into a copy in memory and counts which of them
@@ -442,6 +444,41 @@ def z3_zeigen(ordner, jahre=()) -> int:
     return int(bool(befunde))
 
 
+def saft_zeigen(ordner, jahre=()) -> int:
+    """Writes the books as SAF-T of the OECD, one file per year, reads them back and checks them."""
+    from taxde import export, export_saft as saft, gesamt
+    from taxde.buchfuehrung import NichtMoeglich, buecher
+    daten = gesamt.bauen(ordner)
+    try:
+        b = buecher(daten)
+    except NichtMoeglich as grund:
+        print(f"  nicht möglich: {grund}")
+        return 1
+    texte = saft.texte(daten, b, jahre) if b else {}
+    if not texte:
+        print("  kein Haushalt mit Buchungen" + (f" für {', '.join(map(str, jahre))}" if jahre else ""))
+        return 0
+    daneben = gesamt.datei(ordner).parent
+    ziel = export.schreiben(texte, daneben / export.ORDNER / saft.ORDNER)
+    gelesen = {int(n[:4]): saft.lesen(ziel / n) for n in texte}
+    anzahl = ", ".join(f"{n} ({len(d.get('saetze', ()))} Buchungssätze)" for n, d in zip(texte, gelesen.values()))
+    print(f"{ziel}: {anzahl}")
+    befunde = saft.pruefen(gelesen, b)
+    print("  zurückgelesen, Aufbau, Buchungssätze, Salden, Jahresanschluss und Reinvermögen: "
+          + ("in Ordnung" if not befunde else mehrzahl(len(befunde), "Fehler")))
+    schema = next((daneben / n for n in saft.SCHEMATA if (daneben / n).is_file()), None)
+    if schema is None:
+        print(f"  Schema nicht geprüft: {' oder '.join(saft.SCHEMATA)} einmal nach {daneben} legen.")
+    elif (gegen := saft.gegen_schema(schema, [ziel / n for n in texte])) is None:
+        print(f"  Schema nicht geprüft: kein Python mit lxml gefunden (im PATH oder im Ordner in {export.VARIABLE})")
+    else:
+        print(f"  gegen {schema.name}: " + ("in Ordnung" if not gegen else mehrzahl(len(gegen), "Fehler")))
+        befunde += gegen
+    for x in befunde[:20]:
+        print(f"    {x[:300]}")
+    return int(bool(befunde))
+
+
 def auffaellige_zeigen(daten, details, erklaerungen) -> None:
     """Bookings probably in the wrong category: sorted differently from the payee's others, or than other years' rules would,
     or by a word inside another word. Without `details` only the newest year's, a hint only."""
@@ -702,6 +739,8 @@ def ordner_modus(a) -> int:
         return amtlich_zeigen(yamls, a.amtlich)
     if a.z3:
         return z3_zeigen(ordner, a.jahr or ())
+    if a.saft:
+        return saft_zeigen(ordner, a.jahr or ())
     if a.belegquote is not None:
         return belegquote_zeigen(ordner, a.belegquote, a.jahr or ())
     if a.fehlerprobe is not None:
@@ -842,6 +881,9 @@ def main(argv=None):
     ap.add_argument("--z3", action="store_true",
                     help="Ordner: Buchführung und Steuererklärungen als Tabellen mit index.xml für die Betriebsprüfung schreiben "
                          "(Export/Z3), zurücklesen und prüfen; mit --jahr nur diese")
+    ap.add_argument("--saft", action="store_true",
+                    help="Ordner: die Buchführung im Standard SAF-T 2.0 der OECD schreiben (Export/SAF-T, je Jahr eine XML-Datei), "
+                         "zurücklesen und prüfen; mit --jahr nur diese")
     ap.add_argument("--belegquote", type=int, nargs="?", const=0, metavar="ANZAHL",
                     help="Ordner: welcher Anteil des Geldes durch Belege gedeckt ist, und eine Stichprobe von so vielen Buchungen "
                          "(Standard 25) zum Ansehen; mit --jahr nur diese")

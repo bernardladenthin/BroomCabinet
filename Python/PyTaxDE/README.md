@@ -40,6 +40,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/gegenrechnung.py`, `gettsim_lauf.py` | `--gegenrechnung`: rules, tariff and returns against GETTSIM, a program by other authors |
 | `taxde/amtlich.py` | `--amtlich`: the tax office's calculation, read from ELSTER's PDF files, against the return |
 | `taxde/export_z3.py` | `--z3`: the books and returns as tables with `index.xml`, as a tax auditor takes them over |
+| `taxde/export_saft.py` | `--saft`: the books in the OECD's Standard Audit File - Tax 2.0, one XML file per year |
 | `taxde/belegquote.py` | `--belegquote`: how much of the money a receipt stands for, and a sample drawn by amount |
 | `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others or than other years' rules would, or by a word inside another |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
@@ -54,6 +55,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `amtlich_test.py` | ELSTER's documents in invented texts, line by line |
 | `zipinhalt_test.py` | receipts inside a zip archive: found, given to a booking, checked and served |
 | `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
+| `export_saft_test.py` | the same books as SAF-T, read back; planted errors |
 | `belegquote_test.py` | receipts found by amount, day and word; the sample |
 | `fehlerprobe_test.py` | planted errors, unusual categories, the household's part of the self-test |
 | `gegenrechnung_test.py` | the comparison with GETTSIM, and GETTSIM itself if it is installed |
@@ -603,6 +605,17 @@ administration's description standard, so that a program such as IDEA loads them
 The files are read back by nothing but `index.xml` and checked: every entry adds up, every account exists, the balances follow
 from the journal and from one year to the next. The standard's `gdpdu-01-09-2004.dtd` is not part of PyTaxDE; put it beside
 `Steuererklärungen.json` once and it is copied along.
+
+### In the standard of the OECD: SAF-T
+
+`--saft` writes the books as Standard Audit File - Tax, version 2.00, of the OECD: `Export/SAF-T/2025.xml`, one file per year (`--jahr`
+picks some), with the accounts, their balances at the start and at the end, and every entry with its statement, contract, rule and
+receipt. An entry has the same number as in the tables of `--z3`. Germany does not ask for such a file, and the countries that do use
+variants of their own: it is for programs that read the standard, and one more check. The files are read back and compared with the
+standard's structure, with one another (a year begins as the one before it ended) and with the books. The schema is not part of PyTaxDE.
+Put `SAF-T_Schema_v_2.00.xsd` or Luxembourg's `FAIA_v_2.01_full.xsd` (same namespace, same structure here; in the
+[FAIA](https://pfi.public.lu/fr/professionnel/tva/faia/faia-201.html) archive of the tax administration) beside `Steuererklärungen.json`
+once, and the files are validated against it too, by the `lxml` that comes with Arelle.
 
 ## Your own returns stay with you
 
