@@ -45,7 +45,7 @@ def werkzeug(name: str):
     return (shutil.which(name, path=ordner) if ordner else None) or shutil.which(name)
 
 
-def _lauf(befehl: list) -> tuple:
+def lauf(befehl: list) -> tuple:
     r = subprocess.run(befehl, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=ZEIT,
                        env={**os.environ, "PYTHONUTF8": "1"})
     return r.returncode, [z for z in (r.stdout + r.stderr).splitlines() if z.strip()]
@@ -57,15 +57,15 @@ def pruefen(ziel: Path) -> list:
     p = werkzeug("bean-check")
     zeilen = None
     if p:
-        code, zeilen = _lauf([p, str(ziel / export_beancount.DATEI)])
+        code, zeilen = lauf([p, str(ziel / export_beancount.DATEI)])
         zeilen = zeilen or ([f"Exit {code}"] if code else [])
     out.append(("bean-check", "Buchungen und Kontostände", zeilen))
     p = werkzeug("arelleCmdLine")
     zeilen = None
     if p:
         # its exit status is 0 also for a wrong sum: every line from the level `warning` on is a finding
-        code, zeilen = _lauf([p, "--file", str(ziel / f"{export_xbrl.NAME}.xbrl"), "--validate", "--calc", "c10",
-                              "--workOffline", "--logLevel", "warning"])
+        code, zeilen = lauf([p, "--file", str(ziel / f"{export_xbrl.NAME}.xbrl"), "--validate", "--calc", "c10",
+                             "--workOffline", "--logLevel", "warning"])
         zeilen = zeilen or ([f"Exit {code}"] if code else [])
     out.append(("Arelle", "XBRL-Standard und Summen", zeilen))
     return out
@@ -82,7 +82,7 @@ def berichte_pruefen(berichte: list, texte: dict):
         for i, d in enumerate(berichte):
             (Path(t) / f"{i}.html").write_bytes(d.read_bytes())
         liste = json.dumps([{"file": str(Path(t) / f"{i}.html")} for i in range(len(berichte))])
-        code, zeilen = _lauf([p, "--file", liste, "--validate", "--calc", "c11r", "--workOffline", "--logLevel", "warning"])
+        code, zeilen = lauf([p, "--file", liste, "--validate", "--calc", "c11r", "--workOffline", "--logLevel", "warning"])
         for i, d in enumerate(berichte):
             zeilen = [re.sub(rf"(?<![\w.]){i}\.html", lambda _, d=d: d.name, z) for z in zeilen]
     return zeilen or ([f"Exit {code}"] if code else [])
