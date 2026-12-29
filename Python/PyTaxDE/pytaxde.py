@@ -32,6 +32,8 @@ A folder (its YAML files and those one level below, each with a `jahr:`):
                                                           tables with index.xml (taxde/export_z3.py)
     python pytaxde.py D:\data\Steuer --saft                   the books in the OECD's standard SAF-T 2.0, a file per year
                                                           (taxde/export_saft.py)
+    python pytaxde.py D:\data\Steuer --standard fec datev     ... as FEC, hledger, DATEV, AICPA, ISO 21378, JPK_KR_PD, checked by the
+                                                          programs and schemas there are (taxde/standards.py); without a name all
     python pytaxde.py D:\data\Steuer --belegquote [25]        how much of the money a receipt stands for, and a sample of
                                                           bookings to look at by hand (taxde/belegquote.py)
     python pytaxde.py D:\data\Steuer --fehlerprobe [1000]     plants errors into a copy in memory and counts which of them
@@ -479,6 +481,36 @@ def saft_zeigen(ordner, jahre=()) -> int:
     return int(bool(befunde))
 
 
+def standards_zeigen(ordner, namen=(), jahre=()) -> int:
+    """Writes the books in the formats of other standards, reads them back and has them checked by others' programs."""
+    from taxde import export, gesamt
+    from taxde.buchfuehrung import NichtMoeglich, buecher
+    from taxde.standards import STANDARDS, erstellen
+    daten = gesamt.bauen(ordner)
+    try:
+        b = buecher(daten)
+    except NichtMoeglich as grund:
+        print(f"  nicht möglich: {grund}")
+        return 1
+    code = 0
+    for name in dict.fromkeys(namen or STANDARDS):
+        fertig = erstellen(name, daten, b, gesamt.datei(ordner).parent, jahre) if b else None
+        if fertig is None:
+            print("  kein Haushalt mit Buchungen" + (f" für {', '.join(map(str, jahre))}" if jahre else ""))
+            return 0
+        ziel, dateien, pruefungen = fertig
+        print(f"{ziel}: {mehrzahl(len(dateien), 'Datei', 'Dateien')}")
+        for wer, was, befunde in pruefungen:
+            if befunde is None:
+                print(f"  {was}: nicht geprüft, {wer} fehlt (siehe taxde/standards.py, {export.VARIABLE})")
+                continue
+            print(f"  {was} ({wer}): " + ("in Ordnung" if not befunde else mehrzahl(len(befunde), "Fehler")))
+            for x in befunde[:20]:
+                print(f"    {x[:300]}")
+            code = code or int(bool(befunde))
+    return code
+
+
 def auffaellige_zeigen(daten, details, erklaerungen) -> None:
     """Bookings probably in the wrong category: sorted differently from the payee's others, or than other years' rules would,
     or by a word inside another word. Without `details` only the newest year's, a hint only."""
@@ -741,6 +773,8 @@ def ordner_modus(a) -> int:
         return z3_zeigen(ordner, a.jahr or ())
     if a.saft:
         return saft_zeigen(ordner, a.jahr or ())
+    if a.standard is not None:
+        return standards_zeigen(ordner, a.standard, a.jahr or ())
     if a.belegquote is not None:
         return belegquote_zeigen(ordner, a.belegquote, a.jahr or ())
     if a.fehlerprobe is not None:
@@ -884,6 +918,9 @@ def main(argv=None):
     ap.add_argument("--saft", action="store_true",
                     help="Ordner: die Buchführung im Standard SAF-T 2.0 der OECD schreiben (Export/SAF-T, je Jahr eine XML-Datei), "
                          "zurücklesen und prüfen; mit --jahr nur diese")
+    ap.add_argument("--standard", nargs="*", metavar="NAME", choices=("fec", "hledger", "datev", "aicpa", "iso21378", "jpk"),
+                    help="Ordner: die Buchführung als fec, hledger, datev, aicpa, iso21378 oder jpk schreiben (Export/..., ohne Name alle), "
+                         "zurücklesen und mit den Prüfprogrammen und Schemas prüfen, die da sind; mit --jahr nur diese")
     ap.add_argument("--belegquote", type=int, nargs="?", const=0, metavar="ANZAHL",
                     help="Ordner: welcher Anteil des Geldes durch Belege gedeckt ist, und eine Stichprobe von so vielen Buchungen "
                          "(Standard 25) zum Ansehen; mit --jahr nur diese")

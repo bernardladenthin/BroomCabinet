@@ -41,6 +41,8 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `taxde/amtlich.py` | `--amtlich`: the tax office's calculation, read from ELSTER's PDF files, against the return |
 | `taxde/export_z3.py` | `--z3`: the books and returns as tables with `index.xml`, as a tax auditor takes them over |
 | `taxde/export_saft.py` | `--saft`: the books in the OECD's Standard Audit File - Tax 2.0, one XML file per year |
+| `taxde/standards.py`, `jahresbuch.py`, `export_fec.py`, `export_hledger.py`, `export_datev.py`, `export_aicpa.py`, `export_iso21378.py`, `export_jpk.py` | `--standard`: the books in six more formats, checked by the programs and schemas of others |
+| `taxde/downloads.py` | the books in every format as a download in the viewer: a file, or a ZIP of several |
 | `taxde/belegquote.py` | `--belegquote`: how much of the money a receipt stands for, and a sample drawn by amount |
 | `taxde/fehlerprobe.py`, `auffaellig.py` | `--fehlerprobe`: plants errors and counts what finds them; bookings sorted differently from the payee's others or than other years' rules would, or by a word inside another |
 | `taxde/geschaeftsbericht.py` | `--bericht 2026`: an annual report from these two exports and a template (`geschaeftsbericht.vorlage.html`) |
@@ -56,6 +58,7 @@ allowances not used yet, a cap already reached, what one more euro of expenses i
 | `zipinhalt_test.py` | receipts inside a zip archive: found, given to a booking, checked and served |
 | `export_z3_test.py` | the tables for a tax audit, read back by their `index.xml` |
 | `export_saft_test.py` | the same books as SAF-T, read back; planted errors |
+| `standards_test.py` | the same books in the six formats of `--standard`, read back; planted errors, also for the programs of others if they are there |
 | `belegquote_test.py` | receipts found by amount, day and word; the sample |
 | `fehlerprobe_test.py` | planted errors, unusual categories, the household's part of the self-test |
 | `gegenrechnung_test.py` | the comparison with GETTSIM, and GETTSIM itself if it is installed |
@@ -560,6 +563,9 @@ on, and the viewer's overview links them. Whoever puts the viewer on a site of t
 `seiten` in its `daten.json`, a name and an address each. For the local viewer (`--anzeigen`) they stand in
 `Viewer-Seiten.yaml` beside `Steuererklärungen.json`, e.g. `seiten: {Fava: "http://127.0.0.1:5000/"}`.
 
+Under "Mehr" the overview also offers the books in every format below to download: one file as it is, several as a ZIP. The local
+viewer makes them from the YAML files when clicked; a site of your own is static, so `ablegen` in `taxde/downloads.py` writes them beside the page.
+
 | | [Beancount](https://github.com/beancount/beancount) `Haushalt.beancount` | [XBRL](https://www.xbrl.org/) `Haushalt.xbrl` with its taxonomy |
 |---|---|---|
 | holds | every booking with its statement, contract and rule | per year the balance sheet, income and spending by group, and what changed the net wealth |
@@ -616,6 +622,30 @@ standard's structure, with one another (a year begins as the one before it ended
 Put `SAF-T_Schema_v_2.00.xsd` or Luxembourg's `FAIA_v_2.01_full.xsd` (same namespace, same structure here; in the
 [FAIA](https://pfi.public.lu/fr/professionnel/tva/faia/faia-201.html) archive of the tax administration) beside `Steuererklärungen.json`
 once, and the files are validated against it too, by the `lxml` that comes with Arelle.
+
+### In six more formats, checked by the programs of others
+
+`--standard` writes the books in the formats auditors and programs elsewhere read, below `Export/`; `--standard fec datev` only these,
+`--jahr 2025` only that year (hledger always gets all). Every file is read back and compared with the books. Then whatever others
+publish to check such a file is run on it, if it is there; what is missing is named and only that check left out.
+
+| | | checked by |
+|---|---|---|
+| `fec` | France, Fichier des écritures comptables: a text file per year | [verificateur-fec](https://github.com/baptistekabel/verificateur-fec): the rules of the tax administration's Test Compta Demat |
+| `hledger` | a journal of [hledger](https://hledger.org) with every known balance as an assertion | `hledger check --strict`, and the net worth of every year as hledger works it out |
+| `datev` | DATEV-Format (EXTF 700): a Buchungsstapel per year and the names of the accounts | [datev-extf](https://github.com/seamless-engineering/datev-extf): the rules of the format, not DATEV's own program |
+| `aicpa` | USA, Audit Data Standards of the AICPA, General Ledger, July 2015 | nobody publishes a program: PyTaxDE checks every field and runs the standard's validation routines |
+| `iso21378` | ISO 21378:2019, nine XML files per year after ISO/TS 21377:2023 | ISO's own [schemas](https://standards.iso.org/iso/ts/21377/ed-1/en/) |
+| `jpk` | Poland, JPK_KR_PD (1) version 1-1: an XML file per year | the ministry's own [schema](https://www.gov.pl/web/kas/struktury-jpk) |
+
+These are to look at and to check, not to hand in: a household has no SIREN, NIP or adviser's number, so there are placeholders, and
+accounts get numbers in the order of their first use. An entry has the number it has in the tables of `--z3`.
+
+Nothing of others is part of PyTaxDE. The programs go into a folder that `PYTAXDE_WERKZEUGE` names (several are separated as in `PATH`):
+`node`, `hledger`, `verificateur-fec/` (the repository) and `datev-extf/` (the npm package `@seamless-engineering/datev-extf`,
+unpacked). The schemas go beside `Steuererklärungen.json`: ISO's `XML-Schemas-Delivery-Package-v1/*.xsd` into `Schemata/ISO-21378/`, the
+Polish one and the four files it names into `Schemata/JPK_KR_PD/`; they need a Python with `lxml`, which Arelle brings along. No check
+asks the net.
 
 ## Your own returns stay with you
 
