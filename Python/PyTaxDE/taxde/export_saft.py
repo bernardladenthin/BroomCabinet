@@ -72,19 +72,19 @@ STRUKTUR = {
 
 
 # ------------------------------------------------------------------ writing
-def _text(wert, laenge: int) -> str:
+def kurz(wert, laenge: int) -> str:
     """One line, without what XML does not allow, no longer than the standard's field."""
     t = " ".join(re.sub(r"[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]", " ", str(wert or "")).split())
     return t if len(t) <= laenge else t[:laenge - 1].rstrip() + "…"
 
 
-def konto_id(k: tuple) -> str:
+def konto_id(k: tuple, laenge: int = MITTEL2) -> str:
     """The account's path; one longer than the field ends in a checksum, so that no two become the same."""
     pfad = ":".join(k)
-    return pfad if len(pfad) <= MITTEL2 else f"{pfad[:MITTEL2 - 9]}~{hashlib.sha256(pfad.encode()).hexdigest()[:8]}"
+    return pfad if len(pfad) <= laenge else f"{pfad[:laenge - 9]}~{hashlib.sha256(pfad.encode()).hexdigest()[:8]}"
 
 
-class _Schreiber:
+class Schreiber:
     def __init__(self):
         self.zeilen, self.tiefe = ['<?xml version="1.0" encoding="UTF-8"?>', "<!-- geschrieben von PyTaxDE, nicht von Hand ändern -->"], 0
 
@@ -113,7 +113,7 @@ def eroeffnung(b: Buecher, jahr: int) -> dict:
     return {k: v for k, v in out.items() if v}
 
 
-def _kopf(x: _Schreiber, jahr: int, heute: date):
+def _kopf(x: Schreiber, jahr: int, heute: date):
     x.auf("Header")
     for n, w in (("AuditFileVersion", "2.00"), ("AuditFileCountry", "DE"), ("AuditFileDateCreated", heute.isoformat()), ("SoftwareCompanyName", "BroomCabinet"),
                  ("SoftwareID", "PyTaxDE"), ("SoftwareVersion", FEHLT)):
@@ -144,7 +144,7 @@ def _kopf(x: _Schreiber, jahr: int, heute: date):
 
 
 def _saft(b: Buecher, jahr: int, saetze: list, belege: dict, heute: date) -> str:
-    x = _Schreiber()
+    x = Schreiber()
     x.auf("AuditFile", f' xmlns="{NS}"')
     _kopf(x, jahr, heute)
     anfang, bewegung = eroeffnung(b, jahr), {}
@@ -156,9 +156,9 @@ def _saft(b: Buecher, jahr: int, saetze: list, belege: dict, heute: date) -> str
     for k in sorted({*anfang, *bewegung}):
         x.auf("Account")
         x.feld("AccountID", konto_id(k))
-        x.feld("AccountDescription", _text(b.namen.get(k, k[-1]), LANG))
+        x.feld("AccountDescription", kurz(b.namen.get(k, k[-1]), LANG))
         x.feld("GroupingCategory", k[0])
-        x.feld("GroupingCode", _text(k[1], MITTEL))
+        x.feld("GroupingCode", kurz(k[1], MITTEL))
         x.feld("AccountType", ART[k[0]])
         x.seite("Opening", anfang.get(k, NULL), "Balance")
         x.seite("Closing", anfang.get(k, NULL) + bewegung.get(k, NULL), "Balance")
@@ -185,8 +185,8 @@ def _saft(b: Buecher, jahr: int, saetze: list, belege: dict, heute: date) -> str
     return "\n".join([*x.zeilen, ""])
 
 
-def _satz(x: _Schreiber, nummer: int, s, belege: dict):
-    text = _text(s.text, LANG) or "ohne Text"
+def _satz(x: Schreiber, nummer: int, s, belege: dict):
+    text = kurz(s.text, LANG) or "ohne Text"
     x.auf("Transaction")
     for n, w in (("TransactionID", nummer), ("Period", s.datum.month), ("PeriodYear", s.datum.year), ("TransactionDate", s.datum.isoformat()),
                  ("TransactionType", "offen" if s.offen else "normal"), ("Description", text), ("SystemEntryDate", s.datum.isoformat()),
@@ -201,9 +201,9 @@ def _satz(x: _Schreiber, nummer: int, s, belege: dict):
             if w:
                 x.auf("Analysis")
                 x.feld("AnalysisType", art)
-                x.feld("AnalysisID", _text(w, LANG))
+                x.feld("AnalysisID", kurz(w, LANG))
                 x.zu("Analysis")
-        x.feld("Description", _text(s.zweck, LANG) or text)
+        x.feld("Description", kurz(s.zweck, LANG) or text)
         seite = "DebitAmount" if v > 0 else "CreditAmount"
         x.auf(seite)
         x.feld("Amount", f"{abs(v):.2f}")
@@ -345,27 +345,7 @@ def _gegen_buecher(jahr: int, d: dict, b: Buecher) -> list:
     return out
 
 
-# run by the Python of the checking programs: exit 3 without lxml
-_LXML = """
-import sys
-try:
-    from lxml import etree
-except ImportError:
-    sys.exit(3)
-sys.stdout.reconfigure(encoding="utf-8")
-schema = etree.XMLSchema(etree.parse(sys.argv[1]))
-for datei in sys.argv[2:]:
-    schema.validate(etree.parse(datei))
-    for f in schema.error_log:
-        print(f"{datei}:{f.line}: {f.message}")
-"""
-
-
 def gegen_schema(schema: Path, dateien: list):
     """The files against the schema itself. None (no Python with lxml) | [its findings]."""
-    from .export import lauf, werkzeug
-    python = werkzeug("python")
-    if not python:
-        return None
-    code, zeilen = lauf([python, "-I", "-c", _LXML, str(schema), *map(str, dateien)])
-    return None if code == 3 else zeilen or ([f"Exit {code}"] if code else [])
+    from .export import gegen_schemata
+    return gegen_schemata([(schema, dateien)])

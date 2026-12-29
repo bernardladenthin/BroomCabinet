@@ -545,8 +545,12 @@ function render() {
   }
   if (D.seiten_fehler) h += `<p><span class="badge cap">Fehler</span> ${esc(D.seiten_fehler)}</p>`;
   const seiten = Object.entries(D.seiten || {});                // from Viewer-Seiten.yaml, or set by whoever publishes the page: a name and its address
-  if (seiten.length) {
-    h += `<section><h2>Mehr</h2><p>` + seiten.map(([n, href]) => `<a class="knopf" href="${esc(href)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(" ") + `</p></section>`;
+  const downloads = D.downloads || [];                          // the books in every format: a file, or a ZIP of several
+  if (seiten.length || downloads.length) {
+    h += `<section><h2>Mehr</h2>` +
+      (seiten.length ? `<p>` + seiten.map(([n, href]) => `<a class="knopf" href="${esc(href)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(" ") + `</p>` : "") +
+      (downloads.length ? `<p class="lede">Die Buchführung zum Herunterladen, alle Jahre. Mehrere Dateien kommen als ZIP.</p><p>` +
+        downloads.map(x => `<a class="knopf" href="${esc(x.href)}" title="${esc(x.was)}" download>${esc(x.name)}</a>`).join(" ") + `</p>` : "") + `</section>`;
   }
   h += `<section><h2>Todos</h2><p class="lede">Aus <code>todos:</code> aller Jahre, dazu jeder offene Posten. Offen nach Frist; ` +
     `„bald“ heißt: fällig in den nächsten ${baldTage} Tagen.</p>` +

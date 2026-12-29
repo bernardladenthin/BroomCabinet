@@ -8,8 +8,8 @@
     Export/Haushalt.xbrl, ...     balance sheet and income per year (taxde/export_xbrl.py), checked by Arelle
 
 Nothing here needs those programs: without them the files are written and only the check is left out. They are looked
-for on the PATH and in the folder the environment variable PYTAXDE_WERKZEUGE names (the Scripts or bin folder of a
-virtual environment with `pip install beancount fava arelle-release`).
+for on the PATH and in the folders the environment variable PYTAXDE_WERKZEUGE names, separated as in PATH (the Scripts or
+bin folder of a virtual environment with `pip install beancount fava arelle-release`; for more see taxde/standards.py).
 """
 import json
 import os
@@ -35,7 +35,8 @@ def dateien(b) -> dict:
 def schreiben(texte: dict, ziel: Path) -> Path:
     ziel.mkdir(parents=True, exist_ok=True)
     for name, t in texte.items():
-        (ziel / name).write_bytes(t.encode("utf-8"))
+        (ziel / name).parent.mkdir(exist_ok=True)
+        (ziel / name).write_bytes(t if isinstance(t, bytes) else t.encode("utf-8"))
     return ziel
 
 
@@ -45,10 +46,55 @@ def werkzeug(name: str):
     return (shutil.which(name, path=ordner) if ordner else None) or shutil.which(name)
 
 
+def skript(name: str):
+    """A file below one of the folders in PYTAXDE_WERKZEUGE, or None."""
+    return next((p for o in os.environ.get(VARIABLE, "").split(os.pathsep) if o and (p := Path(o) / name).is_file()), None)
+
+
 def lauf(befehl: list) -> tuple:
     r = subprocess.run(befehl, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=ZEIT,
                        env={**os.environ, "PYTHONUTF8": "1"})
     return r.returncode, [z for z in (r.stdout + r.stderr).splitlines() if z.strip()]
+
+
+# run by the Python of the checking programs: exit 3 without lxml. A schema that names another one by its web address gets the
+# file of that name beside it; nothing is loaded from the net
+_LXML = """
+import json, sys
+from pathlib import Path
+from urllib.parse import unquote
+try:
+    from lxml import etree
+except ImportError:
+    sys.exit(3)
+sys.stdout.reconfigure(encoding="utf-8")
+class Daneben(etree.Resolver):
+    def __init__(self, ordner):
+        self.ordner = ordner
+    def resolve(self, url, public_id, context):
+        datei = self.ordner / unquote(url).replace(chr(92), "/").rsplit("/", 1)[-1]
+        return self.resolve_string(datei.read_bytes(), context, base_url=url) if datei.is_file() else None
+for schema, dateien in json.load(open(sys.argv[1], encoding="utf-8")):
+    leser = etree.XMLParser(no_network=True)
+    leser.resolvers.add(Daneben(Path(schema).parent))
+    schema = etree.XMLSchema(etree.parse(schema, leser))
+    for datei in dateien:
+        schema.validate(etree.parse(datei))
+        for f in schema.error_log:
+            print(f"{datei}:{f.line}: {f.message}")
+"""
+
+
+def gegen_schemata(paare: list):
+    """[(an XML schema, the files to hold against it)]. None (no Python with lxml) | [its findings]."""
+    python = werkzeug("python")
+    if not python:
+        return None
+    with tempfile.TemporaryDirectory() as t:
+        liste = Path(t) / "liste.json"
+        liste.write_text(json.dumps([(str(s), [str(d) for d in dateien]) for s, dateien in paare]), encoding="utf-8")
+        code, zeilen = lauf([python, "-I", "-c", _LXML, str(liste)])
+    return None if code == 3 else zeilen or ([f"Exit {code}"] if code else [])
 
 
 def pruefen(ziel: Path) -> list:

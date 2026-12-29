@@ -13,6 +13,9 @@ A small HTTP server on 127.0.0.1 (nobody else can reach it) serves these and not
                   written, a reload shows the YAML as it is now
     /bericht/<year>
                   the household's annual report of that year, if there is one (taxde/geschaeftsbericht.py)
+    /download/<format>
+                  the books in one of the formats of taxde/downloads.py, made when asked for from the data the page
+                  got last: a file, or a ZIP of several
     /datei/<n>    a file one of the returns names as a receipt (or the YAML itself), by number
 
 Links to other pages (Fava with the books, say) come from `Viewer-Seiten.yaml` beside Steuererklärungen.json:
@@ -38,7 +41,7 @@ from .ergebnis import als_json
 from .rechner import laden
 from .gesamt import bauen, datei as gesamtdatei
 from .geschaeftsbericht import vorhandene
-from . import zipinhalt
+from . import downloads, zipinhalt
 
 VIEWER = Path(__file__).with_name("viewer.html")
 BIBLIOTHEKEN = {"/echarts.min.js": "text/javascript; charset=utf-8", "/tabulator.min.js": "text/javascript; charset=utf-8",
@@ -93,7 +96,7 @@ def _dateien(block: dict, schluessel: str) -> list:
 
 def daten_mit_links(ordner):
     """The data as `--json` would write it, plus `links`: file -> its address on this server,
-    `berichte`: year -> the address of its annual report, `seiten`: the links of Viewer-Seiten.yaml, and `neustart`
+    `berichte`: year -> the address of its annual report, `downloads`: the books in every format, `seiten`: the links of Viewer-Seiten.yaml, and `neustart`
     if the program changed since it was loaded."""
     d = bauen(ordner)
     dateien = {f for k, b in d["erklaerungen"].items() for f in _dateien(b, k)}
@@ -101,6 +104,8 @@ def daten_mit_links(ordner):
         dateien |= {b["datei"] for z in e["zeitraeume"] for b in z["belege"]}
     dateien = sorted(dateien)
     d["berichte"] = {str(j): f"bericht/{j}" for j in vorhandene(gesamtdatei(ordner).parent)}
+    if angebot := downloads.liste(d):
+        d["downloads"] = angebot
     try:
         if s := seiten(ordner):
             d["seiten"] = s
@@ -116,11 +121,13 @@ def server(ordner, port=0):
     ordner = Path(ordner).resolve()
 
     class Handler(BaseHTTPRequestHandler):
-        def _senden(self, code, inhalt: bytes, typ: str):
+        def _senden(self, code, inhalt: bytes, typ: str, name=None):
             self.send_response(code)
             self.send_header("Content-Type", typ)
             self.send_header("Content-Length", str(len(inhalt)))
             self.send_header("Cache-Control", "no-store")
+            if name:
+                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
             self.end_headers()
             self.wfile.write(inhalt)
 
@@ -131,12 +138,15 @@ def server(ordner, port=0):
             if pfad in BIBLIOTHEKEN:
                 return self._senden(200, VIEWER.with_name(pfad[1:]).read_bytes(), BIBLIOTHEKEN[pfad])
             if pfad == "/daten.json":
-                d, self.server.dateien = daten_mit_links(ordner)
+                self.server.daten = d, self.server.dateien = daten_mit_links(ordner)
                 return self._senden(200, als_json(d).encode("utf-8"), "application/json; charset=utf-8")
             if pfad.startswith("/bericht/") and pfad[9:].isdigit():
                 bericht = vorhandene(gesamtdatei(ordner).parent).get(int(pfad[9:]))
                 if bericht:
                     return self._senden(200, bericht.read_bytes(), "text/html; charset=utf-8")
+            if pfad.startswith("/download/") and pfad[10:] in downloads.FORMATE:
+                if fertig := downloads.paket(self.server.daten[0], pfad[10:]):
+                    return self._senden(200, fertig[1], "application/octet-stream", fertig[0])
             if pfad.startswith("/datei/") and pfad[7:].isdigit():
                 n = int(pfad[7:])
                 if n < len(self.server.dateien):
@@ -151,7 +161,8 @@ def server(ordner, port=0):
             pass
 
     s = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    s.dateien = daten_mit_links(ordner)[1]
+    s.daten = daten_mit_links(ordner)
+    s.dateien = s.daten[1]
     return s
 
 
