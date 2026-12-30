@@ -79,6 +79,35 @@ function Invoke-Git([string]$Dir, [string[]]$GitArgs) {
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = @($out | ForEach-Object { "$_" }) }
 }
 
+# Adds commit = @{ Paths; Change } to $Into for every commit of 'git log $LogArgs' that changes
+# something (merges and empty commits do not). Paths: the changed paths. Change: these with modes and
+# blob ids before and after. Only trees are read, no file contents.
+function Add-Changes([hashtable]$Into, [string]$Dir, [string[]]$LogArgs) {
+    $sha = $null
+    $paths = New-Object System.Collections.Generic.List[string]
+    $change = New-Object System.Collections.Generic.List[string]
+    foreach ($l in @(& git --no-optional-locks -C $Dir log @LogArgs --raw --no-abbrev --no-renames '--format=%H' 2>$null) + 'end') {
+        if ($l[0] -eq ':') { $change.Add($l); $paths.Add($l.Substring($l.IndexOf("`t") + 1)) }
+        elseif ($l) {
+            if ($paths.Count) { $Into[$sha] = @{ Paths = $paths -join "`n"; Change = $change -join "`n" } }
+            $sha = $l; $paths.Clear(); $change.Clear()
+        }
+    }
+}
+
+# commit -> patch-id; via cmd, because a PowerShell pipe between two git calls would alter the bytes
+function Get-PatchIds([string]$Dir, [string[]]$Shas) {
+    $ids = @{}
+    for ($k = 0; $k -lt $Shas.Count; $k += 100) {
+        $part = $Shas[$k..([Math]::Min($k + 99, $Shas.Count - 1))] -join ' '
+        foreach ($l in @(cmd /c "git -C `"$Dir`" log --no-walk -p --format=`"commit %H`" $part | git patch-id --stable" 2>$null)) {
+            $a = $l -split ' '
+            if ($a.Count -eq 2) { $ids[$a[1]] = $a[0] }
+        }
+    }
+    return $ids
+}
+
 # 'git@host:a/b.git', 'ssh://git@host/a/b.git', 'https://host/a/b' -> 'host\a\b'; $null if not hosted.
 function ConvertTo-RepoPath([string]$Url) {
     $h = $null; $p = $null
@@ -249,18 +278,32 @@ foreach ($dir in $repos) {
             & git -C $dir log --no-walk --format='%H|%ae|%ce|%ct|%cs %s' @($orph[$k..([Math]::Min($k + 99, $orph.Count - 1))]) 2>$null
         }) | Where-Object { $f = $_ -split '\|', 5; $f[1] -match $rx -or $f[2] -match $rx }
         if ($own) {
-            # patch-ids via cmd: a PowerShell pipe between two git calls would alter the bytes
-            $pidOf = @{}
-            for ($k = 0; $k -lt @($own).Count; $k += 100) {
-                $shas = (@($own)[$k..([Math]::Min($k + 99, @($own).Count - 1))] | ForEach-Object { ($_ -split '\|')[0] }) -join ' '
-                foreach ($l in @(cmd /c "git -C `"$dir`" log --no-walk -p --format=`"commit %H`" $shas | git patch-id --stable" 2>$null)) { $a = $l -split ' '; if ($a.Count -eq 2) { $pidOf[$a[1]] = $a[0] } }
+            # Reading a year of diffs takes far too long in a repository with large generated files. But
+            # commits with the same patch-id change the same paths, and those that also have the same blobs
+            # before and after are the same change. So lists of paths and blob ids are compared first, and
+            # only what they leave open is read as a diff.
+            $ownShas = @($own | ForEach-Object { ($_ -split '\|')[0] })
+            $lost = @{}
+            for ($k = 0; $k -lt $ownShas.Count; $k += 100) {
+                Add-Changes $lost $dir (@('--no-walk') + @($ownShas[$k..([Math]::Min($k + 99, $ownShas.Count - 1))]))
             }
             # your reachable commits from a year before the oldest one on (rewritten commits keep their author)
             $since = (@($own | ForEach-Object { [long](($_ -split '\|')[3]) }) | Measure-Object -Minimum).Minimum - 365 * 86400
-            $authors = ($emails | ForEach-Object { "--author=`"$_`"" }) -join ' '
+            $kept = @{}
+            Add-Changes $kept $dir (@('--all', "--since=@$since") + @($emails | ForEach-Object { "--author=$_" }))
+            $keptChange = New-Object System.Collections.Hashtable ([StringComparer]::Ordinal)   # names may differ in case only
+            $keptPaths = @{}
+            foreach ($c in $kept.Values) { $keptChange[$c.Change] = 1; $keptPaths[$c.Paths] = 1 }
+            $lostShas = @($ownShas | Where-Object { $lost.ContainsKey($_) -and -not $keptChange.ContainsKey($lost[$_].Change) })
+            $open = @($lostShas | Where-Object { $keptPaths.ContainsKey($lost[$_].Paths) })
+            $openPaths = @{}; foreach ($sha in $open) { $openPaths[$lost[$sha].Paths] = 1 }
+            $pidOf = Get-PatchIds $dir $open
             $known = @{}
-            foreach ($l in @(cmd /c "git -C `"$dir`" log --all --since=@$since $authors -p --format=`"commit %H`" | git patch-id --stable" 2>$null)) { $known[($l -split ' ')[0]] = 1 }
-            $unique = @($own | Where-Object { $sha = ($_ -split '\|')[0]; $pidOf.ContainsKey($sha) -and -not $known.ContainsKey($pidOf[$sha]) })
+            foreach ($v in (Get-PatchIds $dir @($kept.Keys | Where-Object { $openPaths.ContainsKey($kept[$_].Paths) })).Values) { $known[$v] = 1 }
+            $unique = @($own | Where-Object {
+                $sha = ($_ -split '\|')[0]
+                $lostShas -contains $sha -and ($open -notcontains $sha -or ($pidOf.ContainsKey($sha) -and -not $known.ContainsKey($pidOf[$sha])))
+            })
             if ($unique) {
                 $ex = ($unique | Select-Object -First 3 | ForEach-Object { $f = $_ -split '\|', 5; $f[0].Substring(0, 10) + ' ' + $f[4] }) -join '; '
                 Add-Finding 'warning' 'local' $rel "$($unique.Count) own commit(s) only in the reflog, their change is on no branch - a git gc can delete them after 30 days (keep with: git branch rescue/<name> <commit>). E.g.: $ex"
