@@ -35,6 +35,7 @@ were forked from, so the pull already brings the new commits, see [Forks](#forks
 | `Update-GitRepos.ps1` | The script (Windows PowerShell 5.1 or PowerShell 7). |
 | `run_UpdateGitRepos.bat` | Double-click launcher; bypasses the execution policy for this one file. |
 | `Test-RepoLayout.ps1` | Read-only check of a `<host>\<owner>\<repo>` tree, see below. |
+| `Test-RepoLayout.tests.ps1` | Tests of what it says about commits only the reflog knows, on small repositories made in a temporary folder. |
 | `TODO.md` | What the script does not do yet. |
 
 ## Usage
@@ -134,6 +135,12 @@ and an overview of all repositories (branch, last commit, other remotes).
   repository) or one of `-MyEmails`. Other people's commits in the reflog are
   ignored: they get there when an upstream state was checked out that upstream
   later rewrote (qemu staging, for example), and they are not your work.
+
+  The patch-id needs the diff of a commit, and the diffs of a year can take
+  longer than everything else together when large generated files are tracked.
+  So paths and blob ids are compared first; only a commit that changes exactly
+  the same paths as one of yours, with other contents before or after, is read
+  as a diff.
 * **info** -- behind the remote, archived repositories, branches or a detached
   HEAD whose commits are all on a remote. With `-Online` also tags that point
   elsewhere than on `origin` (a moved tag; `git fetch` does not move it here) or
